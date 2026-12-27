@@ -35,10 +35,18 @@ CREATE TABLE IF NOT EXISTS settings(key TEXT PRIMARY KEY, value TEXT NOT NULL);
 const ownerEmail = (process.env.OWNER_EMAIL || '').trim().toLowerCase();
 const ownerPassword = process.env.OWNER_PASSWORD || '';
 if (!ownerEmail || !ownerPassword) { console.error('Set OWNER_EMAIL and OWNER_PASSWORD in .env'); process.exit(1); }
-if (!db.prepare('SELECT id FROM admins WHERE email=?').get(ownerEmail)) {
-  const hash = bcrypt.hashSync(ownerPassword, 12);
-  db.prepare('INSERT INTO admins(email,password_hash) VALUES(?,?)').run(ownerEmail,hash);
-  console.log('Owner account created for', ownerEmail);
+const existingOwner = db.prepare('SELECT id FROM admins WHERE email=?').get(ownerEmail);
+
+const hash = bcrypt.hashSync(ownerPassword, 12);
+
+if (existingOwner) {
+  db.prepare('UPDATE admins SET password_hash=? WHERE id=?')
+    .run(hash, existingOwner.id);
+  console.log('Owner password updated');
+} else {
+  db.prepare('INSERT INTO admins(email,password_hash) VALUES(?,?)')
+    .run(ownerEmail, hash);
+  console.log('Owner account created');
 }
 
 app.use(helmet({contentSecurityPolicy:false}));
