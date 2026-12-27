@@ -1,12 +1,55 @@
+
 <!DOCTYPE html>
-<html>
+<html lang="en">
 <head>
-  <meta charset="UTF-8">
-  <meta name="viewport" content="width=device-width, initial-scale=1">
-  <title>Fresh Veges</title>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Fresh Veges | Jhansi</title>
+<style>
+*{box-sizing:border-box}
+body{margin:0;font-family:Arial;background:#f5f8f3;color:#24352a}
+header{background:white;padding:18px;display:flex;justify-content:space-between}
+.logo{font-size:23px;font-weight:bold;color:#16834a}
+.hero{background:#dff3df;padding:55px 22px;text-align:center}
+h1{font-size:36px;color:#16552c}
+.hero p{color:#45634a}
+.btn{background:#16834a;color:white;padding:13px 22px;border:0;border-radius:8px;text-decoration:none;display:inline-block;margin-top:12px}
+main{padding:25px;max-width:1000px;margin:auto}
+.products{display:grid;grid-template-columns:repeat(auto-fit,minmax(180px,1fr));gap:15px}
+.product{background:white;padding:20px;border-radius:12px;text-align:center}
+.emoji{font-size:55px}
+.product button{background:#16834a;color:white;border:0;padding:11px;border-radius:7px;width:100%}
+.panel{background:white;padding:22px;border-radius:12px;margin-top:25px}
+input,textarea,select{width:100%;padding:12px;margin:8px 0 15px;border:1px solid #ccc;border-radius:7px}
+footer{background:#164b2c;color:white;text-align:center;padding:25px;margin-top:30px}
+</style>
 </head>
 <body>
-  <h1>🥬 Welcome to Fresh Veges!</h1>
-  <p>Fresh vegetables delivered in Jhansi.</p>
+<header><div class="logo">🥬 Fresh Veges</div><a href="#cart">🛒 Cart</a></header>
+<section class="hero">
+<h1>Fresh Vegetables Delivered!</h1>
+<p>Fresh, Healthy and Quality Vegetables at Your Doorstep in Jhansi.</p>
+<a class="btn" href="#shop">Shop Now</a>
+</section>
+<main>
+<section id="shop">
+<h2>Our Fresh Vegetables 🥦</h2>
+<div class="products">
+<div class="product"><div class="emoji">🥔</div><h3>Potato</h3><p>Fresh Potatoes</p></div>
+<div class="product"><div class="emoji">🍅</div><h3>Tomato</h3><p>Fresh Tomatoes</p></div>
+<div class="product"><div class="emoji">🧅</div><h3>Onion</h3><p>Fresh Onions</p></div>
+<div class="product"><div class="emoji">🥕</div><h3>Carrot</h3><p>Fresh Carrots</p></div>
+</div>
+</section>
+<section class="panel" id="cart">
+<h2>🛒 Your Cart</h2>
+<p>Vegetables will be available for ordering soon.</p>
+</section>
+<section class="panel">
+<h2>📦 Delivery in Jhansi</h2>
+<p>Fresh vegetables delivered to your doorstep.</p>
+</section>
+</main>
+<footer>Fresh Veges | Jhansi ❤️</footer>
 </body>
 </html>
