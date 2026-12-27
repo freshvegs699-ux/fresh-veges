@@ -1,55 +1,375 @@
-
 <!DOCTYPE html>
 <html lang="en">
 <head>
 <meta charset="UTF-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>Fresh Veges | Jhansi</title>
+
 <style>
 *{box-sizing:border-box}
-body{margin:0;font-family:Arial;background:#f5f8f3;color:#24352a}
-header{background:white;padding:18px;display:flex;justify-content:space-between}
-.logo{font-size:23px;font-weight:bold;color:#16834a}
-.hero{background:#dff3df;padding:55px 22px;text-align:center}
-h1{font-size:36px;color:#16552c}
-.hero p{color:#45634a}
-.btn{background:#16834a;color:white;padding:13px 22px;border:0;border-radius:8px;text-decoration:none;display:inline-block;margin-top:12px}
-main{padding:25px;max-width:1000px;margin:auto}
-.products{display:grid;grid-template-columns:repeat(auto-fit,minmax(180px,1fr));gap:15px}
-.product{background:white;padding:20px;border-radius:12px;text-align:center}
-.emoji{font-size:55px}
-.product button{background:#16834a;color:white;border:0;padding:11px;border-radius:7px;width:100%}
-.panel{background:white;padding:22px;border-radius:12px;margin-top:25px}
-input,textarea,select{width:100%;padding:12px;margin:8px 0 15px;border:1px solid #ccc;border-radius:7px}
-footer{background:#164b2c;color:white;text-align:center;padding:25px;margin-top:30px}
+body{
+  margin:0;
+  font-family:Arial,sans-serif;
+  background:#f7f9f5;
+  color:#222;
+}
+header{
+  background:#16833b;
+  color:white;
+  padding:17px;
+  text-align:center;
+}
+header h2{margin:0;font-size:25px}
+header p{margin:5px 0 0;font-size:13px}
+
+.container{
+  max-width:1100px;
+  margin:auto;
+  padding:15px;
+}
+.search-box{
+  position:sticky;
+  top:0;
+  z-index:5;
+  background:#f7f9f5;
+  padding:12px 0;
+}
+.search-box input{
+  width:100%;
+  padding:15px;
+  border:1px solid #ddd;
+  border-radius:12px;
+  font-size:16px;
+  outline:none;
+}
+h3{margin:12px 0 15px}
+.products{
+  display:grid;
+  grid-template-columns:repeat(2,minmax(0,1fr));
+  gap:13px;
+}
+.product{
+  background:white;
+  border-radius:13px;
+  overflow:hidden;
+  box-shadow:0 2px 8px #00000012;
+  padding-bottom:12px;
+}
+.product img{
+  width:100%;
+  height:135px;
+  object-fit:cover;
+  background:#eee;
+}
+.product-info{padding:10px}
+.product h4{margin:0 0 7px;font-size:16px}
+.price{
+  color:#16833b;
+  font-weight:bold;
+  margin-bottom:10px;
+}
+button{
+  border:0;
+  border-radius:8px;
+  padding:10px 12px;
+  cursor:pointer;
+  font-weight:bold;
+}
+.add-btn{
+  width:100%;
+  background:#16833b;
+  color:white;
+}
+.cart{
+  background:white;
+  padding:15px;
+  margin-top:22px;
+  border-radius:13px;
+  box-shadow:0 2px 8px #00000012;
+}
+.cart-item{
+  display:flex;
+  justify-content:space-between;
+  align-items:center;
+  gap:8px;
+  border-bottom:1px solid #eee;
+  padding:10px 0;
+}
+.qty button{
+  background:#e8f5eb;
+  color:#16833b;
+  padding:7px 11px;
+}
+form input,form select,form textarea{
+  width:100%;
+  padding:12px;
+  margin:7px 0;
+  border:1px solid #ddd;
+  border-radius:8px;
+  font-size:15px;
+}
+.order-btn{
+  width:100%;
+  background:#16833b;
+  color:white;
+  padding:14px;
+  margin-top:8px;
+}
+.message{margin-top:12px;color:#16833b}
+footer{
+  text-align:center;
+  padding:22px;
+  color:#666;
+  font-size:13px;
+}
+@media(min-width:650px){
+  .products{grid-template-columns:repeat(4,minmax(0,1fr))}
+  .product img{height:160px}
+}
 </style>
 </head>
+
 <body>
-<header><div class="logo">🥬 Fresh Veges</div><a href="#cart">🛒 Cart</a></header>
-<section class="hero">
-<h1>Fresh Vegetables Delivered!</h1>
-<p>Fresh, Healthy and Quality Vegetables at Your Doorstep in Jhansi.</p>
-<a class="btn" href="#shop">Shop Now</a>
-</section>
-<main>
-<section id="shop">
-<h2>Our Fresh Vegetables 🥦</h2>
-<div class="products">
-<div class="product"><div class="emoji">🥔</div><h3>Potato</h3><p>Fresh Potatoes</p></div>
-<div class="product"><div class="emoji">🍅</div><h3>Tomato</h3><p>Fresh Tomatoes</p></div>
-<div class="product"><div class="emoji">🧅</div><h3>Onion</h3><p>Fresh Onions</p></div>
-<div class="product"><div class="emoji">🥕</div><h3>Carrot</h3><p>Fresh Carrots</p></div>
-</div>
-</section>
-<section class="panel" id="cart">
-<h2>🛒 Your Cart</h2>
-<p>Vegetables will be available for ordering soon.</p>
-</section>
-<section class="panel">
-<h2>📦 Delivery in Jhansi</h2>
-<p>Fresh vegetables delivered to your doorstep.</p>
-</section>
+
+<header>
+  <h2>🥬 Fresh Veges</h2>
+  <p>Fresh Vegetables Delivered in Jhansi</p>
+</header>
+
+<main class="container">
+
+  <div class="search-box">
+    <input
+      type="search"
+      id="searchBox"
+      placeholder="🔍 Search vegetables..."
+    >
+  </div>
+
+  <h3>🥦 Fresh Vegetables</h3>
+  <div class="products" id="products">
+    Loading vegetables...
+  </div>
+
+  <section class="cart">
+    <h3>🛒 Your Cart (<span id="cartCount">0</span>)</h3>
+    <div id="cartItems">Your cart is empty.</div>
+    <h3>Total: ₹<span id="cartTotal">0</span></h3>
+
+    <h3>Delivery Details</h3>
+    <form id="orderForm">
+      <input id="customerName" placeholder="Your Name" required>
+      <input id="phone" type="tel" placeholder="Mobile Number"
+        pattern="[0-9]{10}" maxlength="10" required>
+      <textarea id="address" placeholder="Full Delivery Address"
+        required></textarea>
+      <select id="areaSelect" required>
+        <option value="">Select Delivery Area</option>
+      </select>
+      <button class="order-btn" type="submit">Place Order</button>
+    </form>
+    <div class="message" id="orderMessage"></div>
+  </section>
+
 </main>
-<footer>Fresh Veges | Jhansi ❤️</footer>
+
+<footer>
+  Fresh Veges | Serving Jhansi ❤️
+</footer>
+
+<script>
+let allProducts = [];
+let cart = [];
+let areas = [];
+
+const productsBox = document.getElementById("products");
+const searchBox = document.getElementById("searchBox");
+
+function safe(value){
+  return String(value ?? "").replace(/[&<>"']/g, c => ({
+    "&":"&amp;","<":"&lt;",">":"&gt;",
+    '"':"&quot;","'":"&#39;"
+  }[c]));
+}
+
+async function loadData(){
+  try{
+    const [productResponse, areaResponse] = await Promise.all([
+      fetch("/api/products"),
+      fetch("/api/areas")
+    ]);
+
+    if(!productResponse.ok) throw new Error("Products load nahi hue");
+
+    allProducts = await productResponse.json();
+    areas = areaResponse.ok ? await areaResponse.json() : [];
+
+    renderProducts(allProducts);
+    renderAreas();
+
+  }catch(error){
+    productsBox.innerHTML =
+      "<p>Sabziyan load nahi ho pa rahi hain. Page refresh karein.</p>";
+  }
+}
+
+function renderProducts(list){
+  if(!list.length){
+    productsBox.innerHTML = "<p>Abhi koi sabzi available nahi hai.</p>";
+    return;
+  }
+
+  productsBox.innerHTML = list.map(p => `
+    <div class="product">
+      <img
+        src="${safe(p.image || "")}"
+        alt="${safe(p.name)}"
+        onerror="this.style.display='none'"
+      >
+      <div class="product-info">
+        <h4>${safe(p.name)}</h4>
+        <div class="price">
+          ₹${safe(p.price)} / ${safe(p.unit || "kg")}
+        </div>
+        <button class="add-btn" onclick="addToCart(${Number(p.id)})">
+          Add to Cart
+        </button>
+      </div>
+    </div>
+  `).join("");
+}
+
+searchBox.addEventListener("input", function(){
+  const query = this.value.toLowerCase().trim();
+
+  const filtered = allProducts.filter(p =>
+    String(p.name || "").toLowerCase().includes(query)
+  );
+
+  renderProducts(filtered);
+});
+
+function addToCart(id){
+  const product = allProducts.find(p => Number(p.id) === id);
+  if(!product) return;
+
+  const existing = cart.find(item => item.id === id);
+
+  if(existing){
+    existing.quantity++;
+  }else{
+    cart.push({
+      id:Number(product.id),
+      name:product.name,
+      price:Number(product.price),
+      unit:product.unit || "kg",
+      quantity:1
+    });
+  }
+
+  renderCart();
+}
+
+function changeQty(id, amount){
+  const item = cart.find(p => p.id === id);
+  if(!item) return;
+
+  item.quantity += amount;
+
+  if(item.quantity <= 0){
+    cart = cart.filter(p => p.id !== id);
+  }
+
+  renderCart();
+}
+
+function renderCart(){
+  const box = document.getElementById("cartItems");
+
+  if(!cart.length){
+    box.innerHTML = "Your cart is empty.";
+  }else{
+    box.innerHTML = cart.map(item => `
+      <div class="cart-item">
+        <div>
+          <b>${safe(item.name)}</b><br>
+          ₹${item.price} × ${item.quantity}
+        </div>
+        <div class="qty">
+          <button type="button" onclick="changeQty(${item.id},-1)">−</button>
+          ${item.quantity}
+          <button type="button" onclick="changeQty(${item.id},1)">+</button>
+        </div>
+      </div>
+    `).join("");
+  }
+
+  const total = cart.reduce(
+    (sum,item) => sum + item.price * item.quantity,0
+  );
+
+  document.getElementById("cartTotal").textContent = total;
+  document.getElementById("cartCount").textContent =
+    cart.reduce((sum,item) => sum + item.quantity,0);
+}
+
+function renderAreas(){
+  const select = document.getElementById("areaSelect");
+
+  select.innerHTML =
+    '<option value="">Select Delivery Area</option>' +
+    areas.map(a =>
+      `<option value="${Number(a.id)}">${safe(a.name)} - Delivery ₹${safe(a.charge)}</option>`
+    ).join("");
+}
+
+document.getElementById("orderForm").addEventListener("submit", async function(e){
+  e.preventDefault();
+
+  if(!cart.length){
+    alert("Please add vegetables to your cart first.");
+    return;
+  }
+
+  const message = document.getElementById("orderMessage");
+  message.textContent = "Placing your order...";
+
+  const order = {
+    customerName:document.getElementById("customerName").value.trim(),
+    phone:document.getElementById("phone").value.trim(),
+    address:document.getElementById("address").value.trim(),
+    areaId:Number(document.getElementById("areaSelect").value),
+    items:cart.map(item => ({
+      productId:item.id,
+      quantity:item.quantity
+    }))
+  };
+
+  try{
+    const response = await fetch("/api/orders",{
+      method:"POST",
+      headers:{"Content-Type":"application/json"},
+      body:JSON.stringify(order)
+    });
+
+    const result = await response.json();
+
+    if(!response.ok){
+      throw new Error(result.message || "Order place nahi hua.");
+    }
+
+    message.textContent = "Order successfully placed! Thank you.";
+    cart = [];
+    renderCart();
+    this.reset();
+
+  }catch(error){
+    message.textContent = error.message;
+  }
+});
+
+loadData();
+</script>
+
 </body>
 </html>
