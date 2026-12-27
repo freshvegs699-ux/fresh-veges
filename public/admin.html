@@ -1,0 +1,265 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Fresh Veges Admin</title>
+<style>
+*{box-sizing:border-box}
+body{margin:0;font-family:Arial;background:#f3f7f2;color:#26382b}
+header{background:#176b3b;color:white;padding:18px;display:flex;justify-content:space-between;align-items:center}
+main{max-width:1100px;margin:auto;padding:20px}
+.card{background:white;padding:20px;border-radius:12px;margin:15px 0;box-shadow:0 2px 10px #0001}
+input,select{width:100%;padding:12px;margin:7px 0 13px;border:1px solid #ccc;border-radius:7px}
+button{border:0;padding:11px 15px;border-radius:7px;cursor:pointer;font-weight:bold;margin:3px}
+.green{background:#16834a;color:white}
+.red{background:#c62828;color:white}
+.grey{background:#e8eee8;color:#234}
+.stats{display:grid;grid-template-columns:repeat(auto-fit,minmax(140px,1fr));gap:12px}
+.stat{background:#e4f4e5;padding:18px;border-radius:10px}
+.stat strong{font-size:25px;display:block;color:#176b3b;margin-top:8px}
+.row{padding:13px 0;border-bottom:1px solid #eee}
+.row img{width:55px;height:55px;object-fit:cover;border-radius:7px;vertical-align:middle}
+small{color:#777}
+.hidden{display:none}
+h2{color:#176b3b}
+</style>
+</head>
+<body>
+<header>
+  <strong>🥬 Fresh Veges Admin</strong>
+  <button id="logout" class="red hidden">Logout</button>
+</header>
+
+<main>
+<section id="login" class="card">
+  <h2>Admin Login</h2>
+  <form id="loginForm">
+    <label>Email</label>
+    <input id="email" type="email" required placeholder="Admin email">
+    <label>Password</label>
+    <input id="password" type="password" required placeholder="Admin password">
+    <button class="green">Login</button>
+  </form>
+  <p id="loginMsg"></p>
+</section>
+
+<section id="dashboard" class="hidden">
+  <h2>Dashboard</h2>
+  <div class="stats">
+    <div class="stat">Total Products<strong id="statProducts">0</strong></div>
+    <div class="stat">Today's Orders<strong id="statOrders">0</strong></div>
+    <div class="stat">Today's Sales<strong id="statSales">₹0</strong></div>
+    <div class="stat">Pending Orders<strong id="statPending">0</strong></div>
+  </div>
+
+  <section class="card">
+    <h2 id="productHeading">Add New Vegetable</h2>
+    <form id="productForm">
+      <input type="hidden" id="productId">
+      <label>Vegetable Name</label>
+      <input id="pName" required placeholder="Example: Tomato">
+      <label>Category</label>
+      <input id="pCategory" value="Vegetables">
+      <label>Price (₹)</label>
+      <input id="pPrice" type="number" min="0" step="0.01" required>
+      <label>Unit</label>
+      <select id="pUnit">
+        <option>kg</option>
+        <option>500 g</option>
+        <option>piece</option>
+        <option>dozen</option>
+        <option>bundle</option>
+      </select>
+      <label>Image URL (optional)</label>
+      <input id="pImage" type="url" placeholder="https://example.com/tomato.jpg">
+      <label>Description</label>
+      <input id="pDescription" placeholder="Fresh quality vegetables">
+      <label>Stock (0 means unlimited)</label>
+      <input id="pStock" type="number" min="0" value="0">
+      <button class="green">Save Vegetable</button>
+      <button type="button" class="grey" id="cancelEdit">Clear</button>
+    </form>
+    <p id="productMsg"></p>
+  </section>
+
+  <section class="card">
+    <h2>Manage Vegetables</h2>
+    <div id="productList">Loading...</div>
+  </section>
+
+  <section class="card">
+    <h2>Customer Orders</h2>
+    <button class="green" id="refreshOrders">Refresh Orders</button>
+    <div id="orderList">Loading...</div>
+  </section>
+
+  <section class="card">
+    <h2>Delivery Areas</h2>
+    <form id="areaForm">
+      <label>Area Name</label>
+      <input id="areaName" required placeholder="Example: Sipri Bazar">
+      <label>Delivery Charge (₹)</label>
+      <input id="areaCharge" type="number" min="0" value="0" required>
+      <button class="green">Add Area</button>
+    </form>
+    <div id="areaList"></div>
+  </section>
+</section>
+</main>
+
+<script>
+const $=id=>document.getElementById(id);
+const money=n=>'₹'+Number(n||0).toFixed(2);
+const esc=s=>String(s??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
+async function api(url,options={}){
+ const r=await fetch(url,{...options,credentials:'same-origin',
+ headers:{'Content-Type':'application/json',...(options.headers||{})}});
+ const d=await r.json();
+ if(!r.ok)throw Error(d.error||'Request failed');
+ return d;
+}
+const send=(url,method,data)=>api(url,{method,body:JSON.stringify(data)});
+
+async function loadAll(){
+ const [s,p,o,a]=await Promise.all([
+ api('/api/admin/summary'),api('/api/admin/products'),
+ api('/api/admin/orders'),api('/api/admin/areas')
+ ]);
+ $('statProducts').textContent=s.products;
+ $('statOrders').textContent=s.orders;
+ $('statSales').textContent=money(s.sales);
+ $('statPending').textContent=s.pending;
+ drawProducts(p);drawOrders(o);drawAreas(a);
+}
+function drawProducts(list){
+ $('productList').innerHTML=list.length?list.map(p=>`
+ <div class="row">
+ ${p.image?`<img src="${esc(p.image)}" alt="">`:'🥬'}
+ <b>${esc(p.name)}</b> · ${money(p.price)}/${esc(p.unit)}
+ <small>Stock: ${p.stock} · ${p.active?'Active':'Inactive'}</small><br>
+ <button class="green" onclick="editProduct(${p.id})">Edit</button>
+ <button class="red" onclick="deleteProduct(${p.id})">Delete</button>
+ </div>`).join(''):'No vegetables added yet.';
+ window.productData=list;
+}
+window.editProduct=id=>{
+ const p=window.productData.find(x=>x.id===id);if(!p)return;
+ $('productId').value=p.id;$('pName').value=p.name;
+ $('pCategory').value=p.category;$('pPrice').value=p.price;
+ $('pUnit').value=p.unit;$('pImage').value=p.image;
+ $('pDescription').value=p.description;$('pStock').value=p.stock;
+ $('productHeading').textContent='Edit Vegetable';
+ window.scrollTo({top:0,behavior:'smooth'});
+};
+$('cancelEdit').onclick=()=>{
+ $('productForm').reset();$('productId').value='';
+ $('productHeading').textContent='Add New Vegetable';
+ $('pCategory').value='Vegetables';$('pStock').value='0';
+};
+$('productForm').onsubmit=async e=>{
+ e.preventDefault();
+ const id=$('productId').value;
+ const data={
+ name:$('pName').value,category:$('pCategory').value,
+ price:Number($('pPrice').value),unit:$('pUnit').value,
+ image:$('pImage').value,description:$('pDescription').value,
+ stock:Number($('pStock').value),active:true
+ };
+ try{
+ await send(id?'/api/admin/products/'+id:'/api/admin/products',id?'PUT':'POST',data);
+ $('productMsg').textContent='Vegetable saved successfully!';
+ $('cancelEdit').click();await loadAll();
+ }catch(err){$('productMsg').textContent=err.message;}
+};
+window.deleteProduct=async id=>{
+ if(!confirm('Delete this vegetable?'))return;
+ try{await api('/api/admin/products/'+id,{method:'DELETE'});await loadAll();}
+ catch(e){alert(e.message);}
+};
+
+function drawOrders(list){
+ $('orderList').innerHTML=list.length?list.map(o=>`
+ <div class="row">
+ <b>Order #${o.id} · ${esc(o.customer_name)}</b><br>
+ Phone: ${esc(o.phone)}<br>
+ Address: ${esc(o.address)}<br>
+ Area: ${esc(o.area_name||'Not available')}<br>
+ Items: ${o.items.map(i=>esc(i.name)+' × '+i.quantity).join(', ')}<br>
+ Subtotal: ${money(o.subtotal)} · Delivery: ${money(o.delivery_charge)}<br>
+ <b>Total: ${money(o.total)}</b><br>
+ <small>${esc(o.created_at)}</small><br>
+ <label>Status</label>
+ <select id="status${o.id}">
+ ${['Pending','Accepted','Packed','Out for delivery','Delivered','Cancelled'].map(s=>`<option ${o.status===s?'selected':''}>${s}</option>`).join('')}
+ </select>
+ <button class="green" onclick="updateStatus(${o.id})">Update Status</button>
+ </div>`).join(''):'No orders received yet.';
+}
+window.updateStatus=async id=>{
+ try{
+ await send('/api/admin/orders/'+id+'/status','PUT',{status:$('status'+id).value});
+ alert('Order status updated');await loadAll();
+ }catch(e){alert(e.message);}
+};
+$('refreshOrders').onclick=()=>loadAll().catch(e=>alert(e.message));
+
+function drawAreas(list){
+ $('areaList').innerHTML=list.map(a=>`
+ <div class="row">${esc(a.name)} · ${money(a.charge)}
+ <small>${a.active?'Active':'Inactive'}</small>
+ <button class="grey" onclick="editArea(${a.id})">Edit</button>
+ <button class="red" onclick="removeArea(${a.id})">Disable</button></div>`).join('')||'No areas added.';
+ window.areaData=list;
+}
+$('areaForm').onsubmit=async e=>{
+ e.preventDefault();
+ try{
+ await send('/api/admin/areas','POST',{
+ name:$('areaName').value,charge:Number($('areaCharge').value)
+ });
+ e.target.reset();$('areaCharge').value=0;await loadAll();
+ }catch(err){alert(err.message);}
+};
+window.editArea=async id=>{
+ const a=window.areaData.find(x=>x.id===id);if(!a)return;
+ const name=prompt('Area name:',a.name);if(name===null)return;
+ const charge=prompt('Delivery charge:',a.charge);if(charge===null)return;
+ if(!name.trim()||!Number.isFinite(Number(charge))||Number(charge)<0)return alert('Invalid details');
+ try{await send('/api/admin/areas/'+id,'PUT',{name,charge:Number(charge),active:true});await loadAll();}
+ catch(e){alert(e.message);}
+};
+window.removeArea=async id=>{
+ if(!confirm('Disable this delivery area?'))return;
+ try{await api('/api/admin/areas/'+id,{method:'DELETE'});await loadAll();}
+ catch(e){alert(e.message);}
+};
+
+$('loginForm').onsubmit=async e=>{
+ e.preventDefault();$('loginMsg').textContent='Logging in...';
+ try{
+ await send('/api/admin/login','POST',{
+ email:$('email').value,password:$('password').value
+ });
+ $('login').classList.add('hidden');
+ $('dashboard').classList.remove('hidden');
+ $('logout').classList.remove('hidden');
+ await loadAll();
+ }catch(err){$('loginMsg').textContent=err.message;}
+};
+$('logout').onclick=async()=>{
+ try{await api('/api/admin/logout',{method:'POST'});}catch(e){}
+ location.reload();
+};
+(async()=>{
+ try{
+ await api('/api/admin/me');
+ $('login').classList.add('hidden');
+ $('dashboard').classList.remove('hidden');
+ $('logout').classList.remove('hidden');
+ await loadAll();
+ }catch(e){}
+})();
+</script>
+</body>
+</html>
