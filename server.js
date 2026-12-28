@@ -30,8 +30,15 @@ CREATE TABLE IF NOT EXISTS products(id INTEGER PRIMARY KEY, name TEXT NOT NULL, 
 CREATE TABLE IF NOT EXISTS areas(id INTEGER PRIMARY KEY, name TEXT UNIQUE NOT NULL, charge REAL NOT NULL DEFAULT 0, active INTEGER DEFAULT 1);
 CREATE TABLE IF NOT EXISTS orders(id INTEGER PRIMARY KEY, customer_name TEXT NOT NULL, phone TEXT NOT NULL, address TEXT NOT NULL, area_id INTEGER, items_json TEXT NOT NULL, subtotal REAL NOT NULL, delivery_charge REAL NOT NULL, total REAL NOT NULL, status TEXT DEFAULT 'Pending', created_at TEXT DEFAULT CURRENT_TIMESTAMP, FOREIGN KEY(area_id) REFERENCES areas(id) ON DELETE SET NULL);
 CREATE TABLE IF NOT EXISTS push_subscriptions(id INTEGER PRIMARY KEY, subscription_json TEXT UNIQUE NOT NULL, created_at TEXT DEFAULT CURRENT_TIMESTAMP);
-CREATE TABLE IF NOT EXISTS settings(key TEXT PRIMARY KEY, value TEXT NOT NULL);
-`);
+CREATE TABLE IF NOT EXISTS vegetable_requests(
+  id INTEGER PRIMARY KEY,
+  token_hash TEXT UNIQUE NOT NULL,
+  vegetable_name TEXT NOT NULL,
+  quantity TEXT NOT NULL,
+  status TEXT DEFAULT 'Pending',
+  total_price REAL,
+  created_at TEXT DEFAULT CURRENT_TIMESTAMP
+);
 const ownerEmail = (process.env.OWNER_EMAIL || '').trim().toLowerCase();
 const ownerPassword = process.env.OWNER_PASSWORD || '';
 if (!ownerEmail || !ownerPassword) { console.error('Set OWNER_EMAIL and OWNER_PASSWORD in .env'); process.exit(1); }
