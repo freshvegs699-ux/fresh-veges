@@ -867,6 +867,7 @@ app.use((err, req, res, next) => {
     message: 'Something went wrong. Please try again.'
   });
 });
+// START SERVER
 
 app.listen(PORT, () => {
   console.log(`Fresh Veges server running on port ${PORT}`);
