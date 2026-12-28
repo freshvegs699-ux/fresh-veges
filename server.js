@@ -86,7 +86,33 @@ app.post('/api/admin/change-password',requireOwner,(req,res)=>{
 });
 
 app.get('/api/products',(req,res)=>res.json(db.prepare('SELECT id,name,category,price,unit,image,description,stock FROM products WHERE active=1 ORDER BY name').all()));
-app.get('/api/areas',(req,res)=>res.json(db.prepare('SELECT id,name,charge FROM areas WHERE active=1 ORDER BY name').all()));
+// Customer: Submit a vegetable request
+app.post('/api/vegetable-requests',(req,res)=>{
+  try {
+    const name=String(req.body.vegetableName||'').trim();
+    const quantity=String(req.body.quantity||'').trim();
+
+    if(!name || name.length>80 || !quantity || quantity.length>40){
+      return res.status(400).json({error:'Enter valid vegetable name and quantity'});
+    }
+
+    const token=crypto.randomBytes(32).toString('hex');
+    const tokenHash=crypto.createHash('sha256').update(token).digest('hex');
+
+    const result=db.prepare(
+      'INSERT INTO vegetable_requests(token_hash,vegetable_name,quantity) VALUES(?,?,?)'
+    ).run(tokenHash,name,quantity);
+
+    res.status(201).json({
+      ok:true,
+      requestId:result.lastInsertRowid,
+      token:token,
+      message:'Request sent to Fresh Veges!'
+    });
+  } catch(e){
+    res.status(500).json({error:'Could not submit request'});
+  }
+});
 app.post('/api/orders',(req,res)=>{
  try {
   const {customerName,phone,address,areaId,items}=req.body;
