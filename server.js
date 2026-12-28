@@ -1,4 +1,5 @@
 require('dotenv').config();
+
 const express = require('express');
 const path = require('path');
 const fs = require('fs');
@@ -15,31 +16,84 @@ const cron = require('node-cron');
 const webpush = require('web-push');
 
 const app = express();
+const PORT = process.env.PORT || 3000;
+const ROOT = __dirname;
+
 app.set('trust proxy', 1);
 
-const PORT = Number(process.env.PORT || 3000);
-const ROOT = __dirname;
-for (const d of ['data', 'uploads']) fs.mkdirSync(path.join(ROOT, d), { recursive: true });
+const DATA_DIR = path.join(ROOT, 'data');
+const UPLOAD_DIR = path.join(ROOT, 'uploads');
+const PUBLIC_DIR = path.join(ROOT, 'public');
+
+fs.mkdirSync(DATA_DIR, { recursive: true });
+fs.mkdirSync(UPLOAD_DIR, { recursive: true });
 
 if (!process.env.JWT_SECRET || process.env.JWT_SECRET.length < 32) {
-  console.error('Set JWT_SECRET to a random secret of at least 32 characters in .env');
+  console.error('JWT_SECRET must be at least 32 characters.');
   process.exit(1);
 }
 
-const db = new Database(path.join(ROOT, 'data', 'fresh-veges.db'));
+const db = new Database(path.join(DATA_DIR, 'fresh-veges.db'));
 db.pragma('journal_mode = WAL');
 db.pragma('foreign_keys = ON');
 
 db.exec(`
-CREATE TABLE IF NOT EXISTS admins(id INTEGER PRIMARY KEY, email TEXT UNIQUE NOT NULL, password_hash TEXT NOT NULL, created_at TEXT DEFAULT CURRENT_TIMESTAMP);
-CREATE TABLE IF NOT EXISTS products(id INTEGER PRIMARY KEY, name TEXT NOT NULL, category TEXT DEFAULT 'Vegetables', price REAL NOT NULL, unit TEXT DEFAULT 'kg', image TEXT DEFAULT '', description TEXT DEFAULT '', active INTEGER DEFAULT 1, stock REAL DEFAULT 0, created_at TEXT DEFAULT CURRENT_TIMESTAMP);
-CREATE TABLE IF NOT EXISTS areas(id INTEGER PRIMARY KEY, name TEXT UNIQUE NOT NULL, charge REAL NOT NULL DEFAULT 0, active INTEGER DEFAULT 1);
-CREATE TABLE IF NOT EXISTS orders(id INTEGER PRIMARY KEY, customer_name TEXT NOT NULL, phone TEXT NOT NULL, address TEXT NOT NULL, area_id INTEGER, items_json TEXT NOT NULL, subtotal REAL NOT NULL, delivery_charge REAL NOT NULL, total REAL NOT NULL, status TEXT DEFAULT 'Pending', created_at TEXT DEFAULT CURRENT_TIMESTAMP, FOREIGN KEY(area_id) REFERENCES areas(id) ON DELETE SET NULL);
-CREATE TABLE IF NOT EXISTS push_subscriptions(id INTEGER PRIMARY KEY, subscription_json TEXT UNIQUE NOT NULL, created_at TEXT DEFAULT CURRENT_TIMESTAMP);
-CREATE TABLE IF NOT EXISTS settings(key TEXT PRIMARY KEY, value TEXT);
-CREATE TABLE IF NOT EXISTS vegetable_requests(
-  id INTEGER PRIMARY KEY,
-  token_hash TEXT UNIQUE NOT NULL,
+CREATE TABLE IF NOT EXISTS admins (
+  id INTEGER PRIMARY KEY AUTOINCREMENT,
+  email TEXT UNIQUE NOT NULL,
+  password_hash TEXT NOT NULL,
+  created_at TEXT DEFAULT CURRENT_TIMESTAMP
+);
+
+CREATE TABLE IF NOT EXISTS products (
+  id INTEGER PRIMARY KEY AUTOINCREMENT,
+  name TEXT NOT NULL,
+  category TEXT DEFAULT '',
+  price REAL NOT NULL DEFAULT 0,
+  unit TEXT DEFAULT 'kg',
+  image TEXT DEFAULT '',
+  description TEXT DEFAULT '',
+  active INTEGER DEFAULT 1,
+  stock INTEGER DEFAULT 9999,
+  created_at TEXT DEFAULT CURRENT_TIMESTAMP
+);
+
+CREATE TABLE IF NOT EXISTS areas (
+  id INTEGER PRIMARY KEY AUTOINCREMENT,
+  name TEXT NOT NULL,
+  charge REAL NOT NULL DEFAULT 0,
+  active INTEGER DEFAULT 1
+);
+
+CREATE TABLE IF NOT EXISTS orders (
+  id INTEGER PRIMARY KEY AUTOINCREMENT,
+  customer_name TEXT NOT NULL,
+  phone TEXT NOT NULL,
+  address TEXT NOT NULL,
+  area_id INTEGER,
+  items_json TEXT NOT NULL,
+  subtotal REAL NOT NULL,
+  delivery_charge REAL NOT NULL,
+  total REAL NOT NULL,
+  status TEXT DEFAULT 'Pending',
+  created_at TEXT DEFAULT CURRENT_TIMESTAMP,
+  FOREIGN KEY(area_id) REFERENCES areas(id)
+);
+
+CREATE TABLE IF NOT EXISTS push_subscriptions (
+  id INTEGER PRIMARY KEY AUTOINCREMENT,
+  subscription_json TEXT NOT NULL,
+  created_at TEXT DEFAULT CURRENT_TIMESTAMP
+);
+
+CREATE TABLE IF NOT EXISTS settings (
+  key TEXT PRIMARY KEY,
+  value TEXT DEFAULT ''
+);
+
+CREATE TABLE IF NOT EXISTS vegetable_requests (
+  id INTEGER PRIMARY KEY AUTOINCREMENT,
+  token_hash TEXT NOT NULL,
   vegetable_name TEXT NOT NULL,
   quantity TEXT NOT NULL,
   status TEXT DEFAULT 'Pending',
@@ -48,420 +102,704 @@ CREATE TABLE IF NOT EXISTS vegetable_requests(
 );
 `);
 
-const ownerEmail = (process.env.OWNER_EMAIL || '').trim().toLowerCase();
-const ownerPassword = process.env.OWNER_PASSWORD || '';
-if (!ownerEmail || !ownerPassword) {
-  console.error('Set OWNER_EMAIL and OWNER_PASSWORD in .env');
-  process.exit(1);
+const orderColumns = db.prepare('PRAGMA table_info(orders)').all();
+const columnNames = orderColumns.map(c => c.name);
+
+if (!columnNames.includes('payment_method')) {
+  db.exec("ALTER TABLE orders ADD COLUMN payment_method TEXT DEFAULT 'COD'");
 }
 
-const existingOwner = db.prepare('SELECT id FROM admins WHERE email=?').get(ownerEmail);
-const hash = bcrypt.hashSync(ownerPassword, 12);
+if (!columnNames.includes('payment_status')) {
+  db.exec("ALTER TABLE orders ADD COLUMN payment_status TEXT DEFAULT 'Pending'");
+}
 
-if (existingOwner) {
-  db.prepare('UPDATE admins SET password_hash=? WHERE id=?').run(hash, existingOwner.id);
-  console.log('Owner password updated');
-} else {
-  db.prepare('INSERT INTO admins(email,password_hash) VALUES(?,?)').run(ownerEmail, hash);
-  console.log('Owner account created');
+const ownerEmail = (process.env.OWNER_EMAIL || '').trim().toLowerCase();
+const ownerPassword = process.env.OWNER_PASSWORD || '';
+
+if (ownerEmail && ownerPassword) {
+  const hash = bcrypt.hashSync(ownerPassword, 12);
+  const existing = db.prepare('SELECT id FROM admins WHERE email = ?').get(ownerEmail);
+
+  if (existing) {
+    db.prepare('UPDATE admins SET password_hash = ? WHERE email = ?')
+      .run(hash, ownerEmail);
+  } else {
+    db.prepare('INSERT INTO admins (email, password_hash) VALUES (?, ?)')
+      .run(ownerEmail, hash);
+  }
 }
 
 app.use(helmet({ contentSecurityPolicy: false }));
 app.use(compression());
 app.use(express.json({ limit: '1mb' }));
+app.use(express.urlencoded({ extended: true }));
 app.use(cookieParser());
-app.use('/uploads', express.static(path.join(ROOT, 'uploads')));
-app.use(express.static(path.join(ROOT, 'public')));
+
+app.use('/uploads', express.static(UPLOAD_DIR));
+app.use(express.static(PUBLIC_DIR));
 
 const loginLimiter = rateLimit({
   windowMs: 15 * 60 * 1000,
-  max: 8,
-  standardHeaders: true,
-  legacyHeaders: false,
-  message: { error: 'Too many login attempts. Try again later.' }
+  limit: 10,
+  standardHeaders: 'draft-7',
+  legacyHeaders: false
 });
 
 function tokenFor(admin) {
-  return jwt.sign({ sub: admin.id, email: admin.email }, process.env.JWT_SECRET, {
-    expiresIn: '12h',
-    issuer: 'fresh-veges'
-  });
+  return jwt.sign(
+    { id: admin.id, email: admin.email },
+    process.env.JWT_SECRET,
+    { expiresIn: '7d' }
+  );
 }
 
 function setAuthCookie(res, token) {
-  res.cookie('fv_admin', token, {
+  res.cookie('freshVegesToken', token, {
     httpOnly: true,
     secure: process.env.NODE_ENV === 'production',
-    sameSite: 'strict',
-    maxAge: 12 * 60 * 60 * 1000
+    sameSite: 'lax',
+    maxAge: 7 * 24 * 60 * 60 * 1000
   });
 }
 
 function requireOwner(req, res, next) {
   try {
-    const token = req.cookies.fv_admin || (req.headers.authorization || '').replace(/^Bearer\s+/i, '');
-    if (!token) return res.status(401).json({ error: 'Owner login required' });
-    const p = jwt.verify(token, process.env.JWT_SECRET, { issuer: 'fresh-veges' });
-    const admin = db.prepare('SELECT id,email FROM admins WHERE id=?').get(p.sub);
-    if (!admin) return res.status(401).json({ error: 'Invalid session' });
-    req.admin = admin;
+    const token = req.cookies.freshVegesToken ||
+      (req.headers.authorization || '').replace(/^Bearer\s+/i, '');
+
+    if (!token) {
+      return res.status(401).json({ ok: false, message: 'Login required' });
+    }
+
+    req.admin = jwt.verify(token, process.env.JWT_SECRET);
     next();
   } catch {
-    return res.status(401).json({ error: 'Session expired. Please log in again.' });
+    return res.status(401).json({ ok: false, message: 'Session expired' });
   }
 }
 
-const upload = multer({
-  storage: multer.diskStorage({
-    destination: (req, file, cb) => cb(null, path.join(ROOT, 'uploads')),
-    filename: (req, file, cb) => cb(null, crypto.randomUUID() + path.extname(file.originalname).toLowerCase())
-  }),
-  limits: { fileSize: 4 * 1024 * 1024 },
-  fileFilter: (req, file, cb) => cb(null, /^image\/(jpeg|png|webp)$/.test(file.mimetype))
+const storage = multer.diskStorage({
+  destination: (req, file, cb) => cb(null, UPLOAD_DIR),
+  filename: (req, file, cb) => {
+    const ext = path.extname(file.originalname).toLowerCase();
+    cb(null, crypto.randomUUID() + ext);
+  }
 });
+
+const upload = multer({
+  storage,
+  limits: { fileSize: 4 * 1024 * 1024 },
+  fileFilter: (req, file, cb) => {
+    const allowed = ['image/jpeg', 'image/png', 'image/webp'];
+    cb(null, allowed.includes(file.mimetype));
+  }
+});
+
+// ADMIN LOGIN
 
 app.post('/api/admin/login', loginLimiter, (req, res) => {
   const email = String(req.body.email || '').trim().toLowerCase();
   const password = String(req.body.password || '');
-  const admin = db.prepare('SELECT * FROM admins WHERE email=?').get(email);
+
+  const admin = db.prepare('SELECT * FROM admins WHERE email = ?').get(email);
+
   if (!admin || !bcrypt.compareSync(password, admin.password_hash)) {
-    return res.status(401).json({ error: 'Email or password is incorrect' });
+    return res.status(401).json({ ok: false, message: 'Invalid email or password' });
   }
+
   setAuthCookie(res, tokenFor(admin));
-  res.json({ ok: true, email: admin.email });
+  res.json({ ok: true, message: 'Login successful' });
 });
 
 app.post('/api/admin/logout', (req, res) => {
-  res.clearCookie('fv_admin', {
-    httpOnly: true,
-    secure: process.env.NODE_ENV === 'production',
-    sameSite: 'strict'
-  });
+  res.clearCookie('freshVegesToken');
   res.json({ ok: true });
 });
 
-app.get('/api/admin/me', requireOwner, (req, res) => res.json({ email: req.admin.email }));
+app.get('/api/admin/me', requireOwner, (req, res) => {
+  res.json({ ok: true, admin: req.admin });
+});
 
 app.post('/api/admin/change-password', requireOwner, (req, res) => {
-  const current = String(req.body.currentPassword || '');
-  const next = String(req.body.newPassword || '');
-  if (next.length < 12) return res.status(400).json({ error: 'New password must be at least 12 characters' });
-  const row = db.prepare('SELECT password_hash FROM admins WHERE id=?').get(req.admin.id);
-  if (!bcrypt.compareSync(current, row.password_hash)) {
-    return res.status(400).json({ error: 'Current password is incorrect' });
+  const oldPassword = String(req.body.oldPassword || '');
+  const newPassword = String(req.body.newPassword || '');
+
+  if (newPassword.length < 8) {
+    return res.status(400).json({ ok: false, message: 'Password must be at least 8 characters' });
   }
-  db.prepare('UPDATE admins SET password_hash=? WHERE id=?').run(bcrypt.hashSync(next, 12), req.admin.id);
-  res.clearCookie('fv_admin');
-  res.json({ ok: true, message: 'Password changed. Log in again.' });
+
+  const admin = db.prepare('SELECT * FROM admins WHERE id = ?').get(req.admin.id);
+
+  if (!admin || !bcrypt.compareSync(oldPassword, admin.password_hash)) {
+    return res.status(400).json({ ok: false, message: 'Old password incorrect' });
+  }
+
+  const hash = bcrypt.hashSync(newPassword, 12);
+  db.prepare('UPDATE admins SET password_hash = ? WHERE id = ?')
+    .run(hash, req.admin.id);
+
+  res.clearCookie('freshVegesToken');
+  res.json({ ok: true, message: 'Password changed. Please login again.' });
 });
 
-app.get('/api/products', (req, res) =>
-  res.json(db.prepare('SELECT id,name,category,price,unit,image,description,stock FROM products WHERE active=1 ORDER BY name').all())
-);
+// PUBLIC PRODUCTS AND AREAS
 
-// Customer: Submit a vegetable request
+app.get('/api/products', (req, res) => {
+  const products = db.prepare(
+    'SELECT * FROM products WHERE active = 1 ORDER BY id DESC'
+  ).all();
+
+  res.json(products);
+});
+
+app.get('/api/areas', (req, res) => {
+  const areas = db.prepare(
+    'SELECT id, name, charge FROM areas WHERE active = 1 ORDER BY name'
+  ).all();
+
+  res.json(areas);
+});
+
+// CUSTOMER VEGETABLE REQUESTS
+
 app.post('/api/vegetable-requests', (req, res) => {
-  try {
-    const name = String(req.body.vegetableName || '').trim();
-    const quantity = String(req.body.quantity || '').trim();
+  const name = String(req.body.vegetableName || '').trim();
+  const quantity = String(req.body.quantity || '').trim();
 
-    if (!name || name.length > 80 || !quantity || quantity.length > 40) {
-      return res.status(400).json({ error: 'Enter valid vegetable name and quantity' });
-    }
-
-    const token = crypto.randomBytes(32).toString('hex');
-    const tokenHash = crypto.createHash('sha256').update(token).digest('hex');
-
-    const result = db.prepare(
-      'INSERT INTO vegetable_requests(token_hash,vegetable_name,quantity) VALUES(?,?,?)'
-    ).run(tokenHash, name, quantity);
-
-    res.status(201).json({
-      ok: true,
-      requestId: result.lastInsertRowid,
-      token: token,
-      message: 'Request sent to Fresh Veges!'
-    });
-  } catch (e) {
-    res.status(500).json({ error: 'Could not submit request' });
+  if (!name || !quantity || name.length > 100 || quantity.length > 50) {
+    return res.status(400).json({ ok: false, message: 'Invalid request details' });
   }
+
+  const token = crypto.randomBytes(32).toString('hex');
+  const tokenHash = crypto.createHash('sha256').update(token).digest('hex');
+
+  const result = db.prepare(`
+    INSERT INTO vegetable_requests
+    (token_hash, vegetable_name, quantity)
+    VALUES (?, ?, ?)
+  `).run(tokenHash, name, quantity);
+
+  res.json({
+    ok: true,
+    requestId: result.lastInsertRowid,
+    token
+  });
 });
 
-// Customer: Check vegetable request price
 app.post('/api/vegetable-requests/check', (req, res) => {
-  const id = Number(req.body.requestId);
   const token = String(req.body.token || '');
-
-  if (!Number.isInteger(id) || !token) {
-    return res.status(400).json({ error: 'Invalid request' });
-  }
-
   const tokenHash = crypto.createHash('sha256').update(token).digest('hex');
 
   const request = db.prepare(
-    'SELECT id,vegetable_name,quantity,status,total_price FROM vegetable_requests WHERE id=? AND token_hash=?'
-  ).get(id, tokenHash);
+    'SELECT id, vegetable_name, quantity, status, total_price FROM vegetable_requests WHERE token_hash = ?'
+  ).get(tokenHash);
 
-  if (!request) return res.status(404).json({ error: 'Request not found' });
+  if (!request) {
+    return res.status(404).json({ ok: false, message: 'Request not found' });
+  }
 
-  res.json(request);
+  res.json({ ok: true, request });
 });
 
-// Customer: Accept or reject the price
 app.post('/api/vegetable-requests/decision', (req, res) => {
-  const id = Number(req.body.requestId);
   const token = String(req.body.token || '');
-  const decision = req.body.decision;
+  const decision = String(req.body.decision || '');
 
-  if (!Number.isInteger(id) || !token || !['Accepted', 'Rejected'].includes(decision)) {
-    return res.status(400).json({ error: 'Invalid request' });
+  if (!['Accepted', 'Rejected'].includes(decision)) {
+    return res.status(400).json({ ok: false, message: 'Invalid decision' });
   }
 
   const tokenHash = crypto.createHash('sha256').update(token).digest('hex');
 
-  const result = db.prepare(
-    "UPDATE vegetable_requests SET status=? WHERE id=? AND token_hash=? AND status='Priced'"
-  ).run(decision, id, tokenHash);
+  const result = db.prepare(`
+    UPDATE vegetable_requests
+    SET status = ?
+    WHERE token_hash = ? AND status = 'Priced'
+  `).run(decision, tokenHash);
 
   if (!result.changes) {
-    return res.status(400).json({ error: 'Price not available or request already processed' });
+    return res.status(400).json({ ok: false, message: 'Request cannot be updated' });
   }
 
-  res.json({ ok: true, status: decision });
+  res.json({ ok: true });
 });
+
+// PLACE COD ORDER
 
 app.post('/api/orders', (req, res) => {
   try {
-    const { customerName, phone, address, areaId, items } = req.body;
-    if (!customerName || !/^\+?[0-9\s-]{10,15}$/.test(String(phone || '')) || !address || !Array.isArray(items) || !items.length) {
-      return res.status(400).json({ error: 'Please provide valid contact, address and cart items' });
+    const customerName = String(req.body.customerName || '').trim();
+    const phone = String(req.body.phone || '').replace(/[\s-]/g, '');
+    const address = String(req.body.address || '').trim();
+    const areaId = Number(req.body.areaId);
+    const items = req.body.items;
+    const customRequests = Array.isArray(req.body.customRequests)
+      ? req.body.customRequests
+      : [];
+
+    if (!customerName || customerName.length > 100 ||
+        !/^[6-9][0-9]{9}$/.test(phone) ||
+        !address || address.length > 500 ||
+        !Number.isInteger(areaId) ||
+        !Array.isArray(items) ||
+        (items.length === 0 && customRequests.length === 0)) {
+      return res.status(400).json({ ok: false, message: 'Please enter valid order details' });
     }
-    const area = db.prepare('SELECT * FROM areas WHERE id=? AND active=1').get(Number(areaId));
-    if (!area) return res.status(400).json({ error: 'Please select a valid delivery area' });
+
+    if (items.length > 50 || customRequests.length > 20) {
+      return res.status(400).json({ ok: false, message: 'Too many items' });
+    }
+
+    const paymentMethod = String(req.body.paymentMethod || 'COD').toUpperCase();
+
+    if (paymentMethod !== 'COD') {
+      return res.status(400).json({ ok: false, message: 'Only Cash on Delivery is available right now' });
+    }
+
+    const area = db.prepare(
+      'SELECT * FROM areas WHERE id = ? AND active = 1'
+    ).get(areaId);
+
+    if (!area) {
+      return res.status(400).json({ ok: false, message: 'Please select a valid delivery area' });
+    }
 
     let subtotal = 0;
-    const clean = [];
+    const finalItems = [];
+
     for (const item of items) {
-      const p = db.prepare('SELECT id,name,price,unit,stock FROM products WHERE id=? AND active=1').get(Number(item.productId));
-      const qty = Number(item.quantity);
-      if (!p || !Number.isFinite(qty) || qty <= 0 || qty > 100) {
-        return res.status(400).json({ error: 'Invalid product or quantity' });
+      const productId = Number(item.productId);
+      const quantity = Number(item.quantity);
+
+      if (!Number.isInteger(productId) ||
+          !Number.isInteger(quantity) ||
+          quantity < 1 || quantity > 1000) {
+        return res.status(400).json({ ok: false, message: 'Invalid product quantity' });
       }
-      if (p.stock > 0 && qty > p.stock) {
-        return res.status(400).json({ error: `Only ${p.stock} ${p.unit} available for ${p.name}` });
+
+      const product = db.prepare(
+        'SELECT * FROM products WHERE id = ? AND active = 1'
+      ).get(productId);
+
+      if (!product || product.stock < quantity) {
+        return res.status(400).json({ ok: false, message: 'Product unavailable or insufficient stock' });
       }
-      const line = p.price * qty;
-      subtotal += line;
-      clean.push({ productId: p.id, name: p.name, price: p.price, unit: p.unit, quantity: qty, lineTotal: line });
+
+      const lineTotal = Number(product.price) * quantity;
+      subtotal += lineTotal;
+
+      finalItems.push({
+        productId: product.id,
+        name: product.name,
+        price: product.price,
+        unit: product.unit,
+        quantity,
+        total: lineTotal
+      });
     }
-    const total = subtotal + area.charge;
-    const result = db.prepare(
-      'INSERT INTO orders(customer_name,phone,address,area_id,items_json,subtotal,delivery_charge,total) VALUES(?,?,?,?,?,?,?,?)'
-    ).run(
-      String(customerName).slice(0, 100),
-      String(phone).slice(0, 20),
-      String(address).slice(0, 500),
-      area.id,
-      JSON.stringify(clean),
+
+    const acceptedRequests = [];
+
+    for (const requestData of customRequests) {
+      const requestId = Number(requestData.requestId);
+      const token = String(requestData.token || '');
+
+      if (!Number.isInteger(requestId) || !token) {
+        return res.status(400).json({ ok: false, message: 'Invalid custom vegetable request' });
+      }
+
+      const tokenHash = crypto.createHash('sha256').update(token).digest('hex');
+
+      const request = db.prepare(`
+        SELECT * FROM vegetable_requests
+        WHERE id = ? AND token_hash = ? AND status = 'Accepted'
+      `).get(requestId, tokenHash);
+
+      if (!request || !Number.isFinite(Number(request.total_price)) ||
+          Number(request.total_price) < 0) {
+        return res.status(400).json({ ok: false, message: 'Custom vegetable request is not accepted' });
+      }
+
+      subtotal += Number(request.total_price);
+
+      finalItems.push({
+        customRequestId: request.id,
+        name: request.vegetable_name,
+        quantity: request.quantity,
+        total: Number(request.total_price)
+      });
+
+      acceptedRequests.push(request.id);
+    }
+
+    const deliveryCharge = Number(area.charge);
+    const total = subtotal + deliveryCharge;
+
+    const createOrder = db.transaction(() => {
+      const result = db.prepare(`
+        INSERT INTO orders (
+          customer_name, phone, address, area_id,
+          items_json, subtotal, delivery_charge, total,
+          status, payment_method, payment_status
+        )
+        VALUES (?, ?, ?, ?, ?, ?, ?, ?, 'Accepted', 'COD', 'Pending')
+      `).run(
+        customerName,
+        phone,
+        address,
+        areaId,
+        JSON.stringify(finalItems),
+        subtotal,
+        deliveryCharge,
+        total
+      );
+
+      for (const requestId of acceptedRequests) {
+        const updated = db.prepare(`
+          UPDATE vegetable_requests
+          SET status = 'Ordered'
+          WHERE id = ? AND status = 'Accepted'
+        `).run(requestId);
+
+        if (!updated.changes) {
+          throw new Error('Custom request is no longer available');
+        }
+      }
+
+      return result.lastInsertRowid;
+    });
+
+    const orderId = createOrder();
+
+    res.json({
+      ok: true,
+      orderId,
       subtotal,
-      area.charge,
-      total
-    );
-    res.status(201).json({ ok: true, orderId: result.lastInsertRowid, total });
-  } catch (e) {
-    res.status(500).json({ error: 'Could not place order' });
+      deliveryCharge,
+      total,
+      status: 'Accepted',
+      paymentMethod: 'COD',
+      paymentStatus: 'Pending',
+      message: 'Order confirmed. Pay cash on delivery.'
+    });
+
+  } catch (error) {
+    console.error('Order error:', error);
+    res.status(500).json({ ok: false, message: 'Unable to place order. Please try again.' });
   }
+});
+
+// PUSH NOTIFICATIONS
+
+app.get('/api/push/public-key', (req, res) => {
+  res.json({ publicKey: process.env.VAPID_PUBLIC_KEY || '' });
 });
 
 app.post('/api/push/subscribe', (req, res) => {
-  const s = req.body;
-  if (!s || !s.endpoint || !s.keys) return res.status(400).json({ error: 'Invalid subscription' });
-  db.prepare('INSERT OR IGNORE INTO push_subscriptions(subscription_json) VALUES(?)').run(JSON.stringify(s));
+  const subscription = req.body;
+
+  if (!subscription || !subscription.endpoint || !subscription.keys) {
+    return res.status(400).json({ ok: false, message: 'Invalid subscription' });
+  }
+
+  db.prepare(
+    'INSERT INTO push_subscriptions (subscription_json) VALUES (?)'
+  ).run(JSON.stringify(subscription));
+
   res.json({ ok: true });
 });
 
-app.get('/api/push/public-key', (req, res) => res.json({ key: process.env.VAPID_PUBLIC_KEY || '' }));
+// PROTECTED ADMIN ROUTES
 
-// Protected Admin Routes
 app.use('/api/admin', requireOwner);
 
-// Admin: View customer vegetable requests
 app.get('/api/admin/vegetable-requests', (req, res) => {
-  const requests = db.prepare(
-    'SELECT id,vegetable_name,quantity,status,total_price,created_at FROM vegetable_requests ORDER BY id DESC'
+  const rows = db.prepare(
+    'SELECT * FROM vegetable_requests ORDER BY id DESC'
   ).all();
-  res.json(requests);
+
+  res.json(rows);
 });
 
-// Admin: Set price for requested vegetable
-app.put('/api/admin/vegetable-requests/:id/price', (req, res) => {
+app.post('/api/admin/vegetable-requests/:id/price', (req, res) => {
+  const id = Number(req.params.id);
   const price = Number(req.body.totalPrice);
-  if (!Number.isFinite(price) || price < 0) {
-    return res.status(400).json({ error: 'Enter a valid price' });
+
+  if (!Number.isInteger(id) || !Number.isFinite(price) || price < 0) {
+    return res.status(400).json({ ok: false, message: 'Invalid price' });
   }
-  const result = db.prepare(
-    "UPDATE vegetable_requests SET total_price=?,status='Priced' WHERE id=? AND status='Pending'"
-  ).run(price, Number(req.params.id));
+
+  const result = db.prepare(`
+    UPDATE vegetable_requests
+    SET total_price = ?, status = 'Priced'
+    WHERE id = ? AND status = 'Pending'
+  `).run(price, id);
+
   if (!result.changes) {
-    return res.status(404).json({ error: 'Request not found or already priced' });
+    return res.status(404).json({ ok: false, message: 'Request not found or already processed' });
   }
-  res.json({ ok: true, message: 'Price saved successfully' });
+
+  res.json({ ok: true });
 });
 
-app.get('/api/admin/summary', (req, res) =>
-  res.json({
-    products: db.prepare('SELECT COUNT(*) n FROM products WHERE active=1').get().n,
-    orders: db.prepare("SELECT COUNT(*) n FROM orders WHERE date(created_at)=date('now','localtime')").get().n,
-    sales: db.prepare("SELECT COALESCE(SUM(total),0) n FROM orders WHERE date(created_at)=date('now','localtime') AND status!='Cancelled'").get().n,
-    pending: db.prepare("SELECT COUNT(*) n FROM orders WHERE status='Pending'").get().n
-  })
-);
+app.get('/api/admin/summary', (req, res) => {
+  const products = db.prepare('SELECT COUNT(*) AS count FROM products').get();
+  const orders = db.prepare('SELECT COUNT(*) AS count FROM orders').get();
+  const pending = db.prepare(
+    "SELECT COUNT(*) AS count FROM orders WHERE status IN ('Pending', 'Accepted')"
+  ).get();
 
-app.get('/api/admin/products', (req, res) => res.json(db.prepare('SELECT * FROM products ORDER BY id DESC').all()));
+  res.json({
+    products: products.count,
+    orders: orders.count,
+    pendingOrders: pending.count
+  });
+});
+
+// PRODUCTS
+
+app.get('/api/admin/products', (req, res) => {
+  res.json(db.prepare('SELECT * FROM products ORDER BY id DESC').all());
+});
 
 app.post('/api/admin/products', (req, res) => {
   const { name, category, price, unit, image, description, stock } = req.body;
-  if (!name || !Number.isFinite(Number(price)) || Number(price) < 0) {
-    return res.status(400).json({ error: 'Name and valid price are required' });
+
+  if (!String(name || '').trim() || !Number.isFinite(Number(price)) || Number(price) < 0) {
+    return res.status(400).json({ ok: false, message: 'Invalid product details' });
   }
-  const r = db.prepare(
-    'INSERT INTO products(name,category,price,unit,image,description,stock) VALUES(?,?,?,?,?,?,?)'
-  ).run(name, category || 'Vegetables', Number(price), unit || 'kg', image || '', description || '', Number(stock) || 0);
-  res.status(201).json({ id: r.lastInsertRowid });
+
+  const result = db.prepare(`
+    INSERT INTO products (name, category, price, unit, image, description, stock)
+    VALUES (?, ?, ?, ?, ?, ?, ?)
+  `).run(
+    String(name).trim(),
+    category || '',
+    Number(price),
+    unit || 'kg',
+    image || '',
+    description || '',
+    Math.max(0, Number(stock) || 0)
+  );
+
+  res.json({ ok: true, id: result.lastInsertRowid });
 });
 
 app.put('/api/admin/products/:id', (req, res) => {
-  const { name, category, price, unit, image, description, stock, active } = req.body;
-  if (!name || !Number.isFinite(Number(price))) {
-    return res.status(400).json({ error: 'Name and valid price are required' });
+  const id = Number(req.params.id);
+  const { name, category, price, unit, image, description, active, stock } = req.body;
+
+  if (!Number.isInteger(id) || !String(name || '').trim() ||
+      !Number.isFinite(Number(price)) || Number(price) < 0) {
+    return res.status(400).json({ ok: false, message: 'Invalid product details' });
   }
-  const r = db.prepare(
-    'UPDATE products SET name=?,category=?,price=?,unit=?,image=?,description=?,stock=?,active=? WHERE id=?'
-  ).run(name, category || 'Vegetables', Number(price), unit || 'kg', image || '', description || '', Number(stock) || 0, active === false ? 0 : 1, Number(req.params.id));
-  res.json({ ok: r.changes > 0 });
+
+  const result = db.prepare(`
+    UPDATE products SET
+      name = ?, category = ?, price = ?, unit = ?,
+      image = ?, description = ?, active = ?, stock = ?
+    WHERE id = ?
+  `).run(
+    String(name).trim(),
+    category || '',
+    Number(price),
+    unit || 'kg',
+    image || '',
+    description || '',
+    active === false || active === 0 ? 0 : 1,
+    Math.max(0, Number(stock) || 0),
+    id
+  );
+
+  res.json({ ok: result.changes > 0 });
 });
 
 app.delete('/api/admin/products/:id', (req, res) => {
-  db.prepare('UPDATE products SET active=0 WHERE id=?').run(Number(req.params.id));
-  res.json({ ok: true });
+  const result = db.prepare(
+    'DELETE FROM products WHERE id = ?'
+  ).run(Number(req.params.id));
+
+  res.json({ ok: result.changes > 0 });
 });
 
 app.post('/api/admin/upload', upload.single('image'), (req, res) => {
-  if (!req.file) return res.status(400).json({ error: 'Upload JPG, PNG or WebP image up to 4 MB' });
-  res.json({ url: '/uploads/' + req.file.filename });
+  if (!req.file) {
+    return res.status(400).json({ ok: false, message: 'Please upload a valid image' });
+  }
+
+  res.json({
+    ok: true,
+    url: '/uploads/' + req.file.filename
+  });
 });
 
-app.get('/api/admin/areas', (req, res) => res.json(db.prepare('SELECT * FROM areas ORDER BY name').all()));
+// DELIVERY AREAS
+
+app.get('/api/admin/areas', (req, res) => {
+  res.json(db.prepare('SELECT * FROM areas ORDER BY id DESC').all());
+});
 
 app.post('/api/admin/areas', (req, res) => {
-  const { name, charge } = req.body;
-  if (!name || !Number.isFinite(Number(charge)) || Number(charge) < 0) {
-    return res.status(400).json({ error: 'Area name and valid charge required' });
+  const name = String(req.body.name || '').trim();
+  const charge = Number(req.body.charge);
+
+  if (!name || !Number.isFinite(charge) || charge < 0) {
+    return res.status(400).json({ ok: false, message: 'Invalid area details' });
   }
-  try {
-    const r = db.prepare('INSERT INTO areas(name,charge) VALUES(?,?)').run(name, Number(charge));
-    res.status(201).json({ id: r.lastInsertRowid });
-  } catch {
-    res.status(409).json({ error: 'Area already exists' });
-  }
+
+  const result = db.prepare(
+    'INSERT INTO areas (name, charge) VALUES (?, ?)'
+  ).run(name, charge);
+
+  res.json({ ok: true, id: result.lastInsertRowid });
 });
 
 app.put('/api/admin/areas/:id', (req, res) => {
-  const { name, charge, active } = req.body;
-  if (!name || !Number.isFinite(Number(charge)) || Number(charge) < 0) {
-    return res.status(400).json({ error: 'Valid name and charge required' });
+  const name = String(req.body.name || '').trim();
+  const charge = Number(req.body.charge);
+  const active = req.body.active === false || req.body.active === 0 ? 0 : 1;
+
+  if (!name || !Number.isFinite(charge) || charge < 0) {
+    return res.status(400).json({ ok: false, message: 'Invalid area details' });
   }
-  db.prepare('UPDATE areas SET name=?,charge=?,active=? WHERE id=?').run(name, Number(charge), active === false ? 0 : 1, Number(req.params.id));
-  res.json({ ok: true });
+
+  const result = db.prepare(`
+    UPDATE areas SET name = ?, charge = ?, active = ?
+    WHERE id = ?
+  `).run(name, charge, active, Number(req.params.id));
+
+  res.json({ ok: result.changes > 0 });
 });
 
 app.delete('/api/admin/areas/:id', (req, res) => {
-  db.prepare('UPDATE areas SET active=0 WHERE id=?').run(Number(req.params.id));
-  res.json({ ok: true });
+  try {
+    const result = db.prepare(
+      'DELETE FROM areas WHERE id = ?'
+    ).run(Number(req.params.id));
+
+    res.json({ ok: result.changes > 0 });
+  } catch {
+    res.status(400).json({ ok: false, message: 'Area is used by existing orders and cannot be deleted' });
+  }
 });
 
-app.get('/api/admin/orders', (req, res) =>
-  res.json(
-    db.prepare('SELECT o.*,a.name area_name FROM orders o LEFT JOIN areas a ON a.id=o.area_id ORDER BY o.id DESC LIMIT 300')
-      .all()
-      .map(o => ({ ...o, items: JSON.parse(o.items_json) }))
-  )
-);
+// ORDERS
+
+app.get('/api/admin/orders', (req, res) => {
+  const orders = db.prepare(`
+    SELECT orders.*, areas.name AS area_name
+    FROM orders
+    LEFT JOIN areas ON areas.id = orders.area_id
+    ORDER BY orders.id DESC
+  `).all();
+
+  
+  res.json(orders.map(order => ({
+    ...order,
+    items: JSON.parse(order.items_json || '[]')
+  })));
+});
 
 app.put('/api/admin/orders/:id/status', (req, res) => {
-  const allowed = ['Pending', 'Accepted', 'Packed', 'Out for delivery', 'Delivered', 'Cancelled'];
-  if (!allowed.includes(req.body.status)) return res.status(400).json({ error: 'Invalid status' });
-  db.prepare('UPDATE orders SET status=? WHERE id=?').run(req.body.status, Number(req.params.id));
-  res.json({ ok: true });
+  const allowed = [
+    'Pending',
+    'Accepted',
+    'Preparing',
+    'Out for Delivery',
+    'Delivered',
+    'Cancelled'
+  ];
+
+  const status = String(req.body.status || '');
+
+  if (!allowed.includes(status)) {
+    return res.status(400).json({
+      ok: false,
+      message: 'Invalid order status'
+    });
+  }
+
+  const result = db.prepare(
+    'UPDATE orders SET status = ? WHERE id = ?'
+  ).run(status, Number(req.params.id));
+
+  res.json({ ok: result.changes > 0 });
+});
+
+app.put('/api/admin/orders/:id/payment-status', (req, res) => {
+  const paymentStatus = String(req.body.paymentStatus || '');
+
+  if (!['Pending', 'Paid'].includes(paymentStatus)) {
+    return res.status(400).json({
+      ok: false,
+      message: 'Invalid payment status'
+    });
+  }
+
+  const result = db.prepare(
+    'UPDATE orders SET payment_status = ? WHERE id = ?'
+  ).run(paymentStatus, Number(req.params.id));
+
+  res.json({ ok: result.changes > 0 });
 });
 
 app.get('/api/admin/settings', (req, res) => {
-  const rows = db.prepare('SELECT key,value FROM settings').all();
-  res.json(Object.fromEntries(rows.map(r => [r.key, r.value])));
+  const rows = db.prepare('SELECT * FROM settings').all();
+  const settings = {};
+
+  for (const row of rows) {
+    settings[row.key] = row.value;
+  }
+
+  res.json(settings);
 });
 
 app.put('/api/admin/settings', (req, res) => {
-  const entries = Object.entries(req.body || {});
-  const put = db.prepare('INSERT INTO settings(key,value) VALUES(?,?) ON CONFLICT(key) DO UPDATE SET value=excluded.value');
-  const tx = db.transaction(() => entries.forEach(([k, v]) => put.run(k, String(v))));
-  tx();
+  const update = db.prepare(`
+    INSERT INTO settings (key, value)
+    VALUES (?, ?)
+    ON CONFLICT(key) DO UPDATE SET value = excluded.value
+  `);
+
+  const transaction = db.transaction(data => {
+    for (const [key, value] of Object.entries(data || {})) {
+      update.run(String(key), String(value));
+    }
+  });
+
+  transaction(req.body);
   res.json({ ok: true });
 });
 
-app.post('/api/admin/notifications/test', (req, res) => {
-  sendDailyReminders()
-    .then(result => res.json(result))
-    .catch(() => res.status(500).json({ error: 'Notification send failed' }));
+app.get('/api/health', (req, res) => {
+  res.json({
+    ok: true,
+    service: 'Fresh Veges',
+    time: new Date().toISOString()
+  });
 });
 
-async function sendDailyReminders() {
-  if (!process.env.VAPID_PUBLIC_KEY || !process.env.VAPID_PRIVATE_KEY) {
-    return { ok: false, error: 'VAPID keys are not configured' };
+app.get('/admin', (req, res) => {
+  res.sendFile(path.join(PUBLIC_DIR, 'admin.html'));
+});
+
+app.get('*', (req, res) => {
+  res.sendFile(path.join(PUBLIC_DIR, 'index.html'));
+});
+
+app.use((err, req, res, next) => {
+  console.error('Server error:', err);
+
+  if (res.headersSent) {
+    return next(err);
   }
-  webpush.setVapidDetails(
-    process.env.VAPID_SUBJECT || 'mailto:owner@example.com',
-    process.env.VAPID_PUBLIC_KEY,
-    process.env.VAPID_PRIVATE_KEY
-  );
-  const subs = db.prepare('SELECT id,subscription_json FROM push_subscriptions').all();
-  let sent = 0, removed = 0;
-  for (const s of subs) {
-    try {
-      await webpush.sendNotification(
-        JSON.parse(s.subscription_json),
-        JSON.stringify({
-          title: 'Fresh Veges 🥬',
-          body: db.prepare("SELECT value FROM settings WHERE key='reminderMessage'").get()?.value ||
-            'Kal ki fresh sabzi order karna na bhoolein! Aaj hi apna order place karein.',
-          url: '/'
-        })
-      );
-      sent++;
-    } catch (e) {
-      if (e.statusCode === 404 || e.statusCode === 410) {
-        db.prepare('DELETE FROM push_subscriptions WHERE id=?').run(s.id);
-        removed++;
-      }
-    }
-  }
-  return { ok: true, sent, removed };
-}
 
-if (process.env.VAPID_PUBLIC_KEY && process.env.VAPID_PRIVATE_KEY) {
-  webpush.setVapidDetails(
-    process.env.VAPID_SUBJECT || 'mailto:owner@example.com',
-    process.env.VAPID_PUBLIC_KEY,
-    process.env.VAPID_PRIVATE_KEY
-  );
-  cron.schedule(
-    '0 19 * * *',
-    () => sendDailyReminders().then(r => console.log('7 PM reminders:', r)),
-    { timezone: process.env.TIME_ZONE || 'Asia/Kolkata' }
-  );
-}
+  res.status(500).json({
+    ok: false,
+    message: 'Server error. Please try again.'
+  });
+});
 
-app.get('/api/health', (req, res) => res.json({ ok: true, service: 'Fresh Veges' }));
-app.get('/admin', (req, res) => res.sendFile(path.join(ROOT, 'public', 'admin.html')));
-app.get('*', (req, res) => res.sendFile(path.join(ROOT, 'public', 'index.html')));
-
-app.listen(PORT, () => console.log(`Fresh Veges running on http://localhost:${PORT}`));
+app.listen(PORT, () => {
+  console.log(`Fresh Veges server running on port ${PORT}`);
+});
