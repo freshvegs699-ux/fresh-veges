@@ -1,3 +1,4 @@
+
 <!DOCTYPE html>
 <html lang="en">
 <head>
@@ -7,18 +8,60 @@
 
 <style>
 *{box-sizing:border-box}
+
 body{
   margin:0;
   font-family:Arial,sans-serif;
   background:#f7f9f5;
   color:#222;
 }
+
+/* WELCOME SCREEN */
+#welcomeScreen{
+  position:fixed;
+  inset:0;
+  z-index:1000;
+  background:linear-gradient(145deg,#075b29,#16833b,#65b94c);
+  color:white;
+  display:flex;
+  align-items:center;
+  justify-content:center;
+  text-align:center;
+  transition:opacity .5s ease,visibility .5s ease;
+}
+
+#welcomeScreen.hide{
+  opacity:0;
+  visibility:hidden;
+  pointer-events:none;
+}
+
+.welcome-content{
+  padding:25px;
+}
+
+.welcome-icon{
+  font-size:75px;
+  margin-bottom:15px;
+}
+
+.welcome-content h1{
+  font-size:30px;
+  margin:10px 0;
+}
+
+.welcome-content p{
+  font-size:16px;
+}
+
+/* HEADER */
 header{
   background:#16833b;
   color:white;
   padding:17px;
   text-align:center;
 }
+
 header h2{margin:0;font-size:25px}
 header p{margin:5px 0 0;font-size:13px}
 
@@ -27,6 +70,7 @@ header p{margin:5px 0 0;font-size:13px}
   margin:auto;
   padding:15px;
 }
+
 .search-box{
   position:sticky;
   top:0;
@@ -34,6 +78,7 @@ header p{margin:5px 0 0;font-size:13px}
   background:#f7f9f5;
   padding:12px 0;
 }
+
 .search-box input{
   width:100%;
   padding:15px;
@@ -42,12 +87,15 @@ header p{margin:5px 0 0;font-size:13px}
   font-size:16px;
   outline:none;
 }
+
 h3{margin:12px 0 15px}
+
 .products{
   display:grid;
   grid-template-columns:repeat(2,minmax(0,1fr));
   gap:13px;
 }
+
 .product{
   background:white;
   border-radius:13px;
@@ -55,19 +103,23 @@ h3{margin:12px 0 15px}
   box-shadow:0 2px 8px #00000012;
   padding-bottom:12px;
 }
+
 .product img{
   width:100%;
   height:135px;
   object-fit:cover;
   background:#eee;
 }
+
 .product-info{padding:10px}
 .product h4{margin:0 0 7px;font-size:16px}
+
 .price{
   color:#16833b;
   font-weight:bold;
   margin-bottom:10px;
 }
+
 button{
   border:0;
   border-radius:8px;
@@ -75,11 +127,14 @@ button{
   cursor:pointer;
   font-weight:bold;
 }
+
 .add-btn{
   width:100%;
   background:#16833b;
   color:white;
 }
+
+/* CART */
 .cart{
   background:white;
   padding:15px;
@@ -87,6 +142,7 @@ button{
   border-radius:13px;
   box-shadow:0 2px 8px #00000012;
 }
+
 .cart-item{
   display:flex;
   justify-content:space-between;
@@ -95,11 +151,47 @@ button{
   border-bottom:1px solid #eee;
   padding:10px 0;
 }
+
 .qty button{
   background:#e8f5eb;
   color:#16833b;
   padding:7px 11px;
 }
+
+/* BILL */
+.bill{
+  border-top:1px solid #eee;
+  margin-top:15px;
+  padding-top:12px;
+}
+
+.bill-row{
+  display:flex;
+  justify-content:space-between;
+  margin:12px 0;
+}
+
+.grand-total{
+  border-top:1px solid #ddd;
+  padding-top:12px;
+  font-size:19px;
+  font-weight:bold;
+  color:#16833b;
+}
+
+/* CUSTOMER DETAILS */
+#checkoutSection[hidden]{
+  display:none;
+}
+
+.checkout{
+  background:white;
+  padding:15px;
+  margin-top:18px;
+  border-radius:13px;
+  box-shadow:0 2px 8px #00000012;
+}
+
 form input,form select,form textarea{
   width:100%;
   padding:12px;
@@ -108,6 +200,7 @@ form input,form select,form textarea{
   border-radius:8px;
   font-size:15px;
 }
+
 .order-btn{
   width:100%;
   background:#16833b;
@@ -115,21 +208,40 @@ form input,form select,form textarea{
   padding:14px;
   margin-top:8px;
 }
-.message{margin-top:12px;color:#16833b}
+
+.message{
+  margin-top:12px;
+  color:#16833b;
+}
+
 footer{
   text-align:center;
   padding:22px;
   color:#666;
   font-size:13px;
 }
+
 @media(min-width:650px){
-  .products{grid-template-columns:repeat(4,minmax(0,1fr))}
+  .products{
+    grid-template-columns:repeat(4,minmax(0,1fr));
+  }
   .product img{height:160px}
 }
 </style>
 </head>
 
 <body>
+
+<!-- WELCOME SCREEN -->
+<div id="welcomeScreen">
+  <div class="welcome-content">
+    <div class="welcome-icon">🥬🍅🥕</div>
+    <h1>Welcome to</h1>
+    <h1>Fresh Veges Jhansi</h1>
+    <p>Fresh Vegetables Delivered to Your Doorstep</p>
+    <p>❤️ Freshness You Can Trust ❤️</p>
+  </div>
+</div>
 
 <header>
   <h2>🥬 Fresh Veges</h2>
@@ -138,6 +250,7 @@ footer{
 
 <main class="container">
 
+  <!-- SEARCH -->
   <div class="search-box">
     <input
       type="search"
@@ -146,29 +259,86 @@ footer{
     >
   </div>
 
+  <!-- VEGETABLES -->
   <h3>🥦 Fresh Vegetables</h3>
+
   <div class="products" id="products">
     Loading vegetables...
   </div>
 
+  <!-- CART -->
   <section class="cart">
     <h3>🛒 Your Cart (<span id="cartCount">0</span>)</h3>
-    <div id="cartItems">Your cart is empty.</div>
-    <h3>Total: ₹<span id="cartTotal">0</span></h3>
 
-    <h3>Delivery Details</h3>
+    <div id="cartItems">Your cart is empty.</div>
+
+    <div class="bill">
+      <div class="bill-row">
+        <span>Vegetables Total</span>
+        <b>₹<span id="cartSubtotal">0</span></b>
+      </div>
+
+      <div class="bill-row">
+        <span>Delivery Charges</span>
+        <b>₹<span id="deliveryCharge">0</span></b>
+      </div>
+
+      <div class="bill-row grand-total">
+        <span>Grand Total</span>
+        <span>₹<span id="cartTotal">0</span></span>
+      </div>
+    </div>
+  </section>
+
+  <!-- CUSTOMER DETAILS: CART MEIN ITEM ADD HONE KE BAAD -->
+  <section class="checkout" id="checkoutSection" hidden>
+
+    <h3>📦 Delivery Details</h3>
+    <p>Please fill your details to place your order.</p>
+
     <form id="orderForm">
-      <input id="customerName" placeholder="Your Name" required>
-      <input id="phone" type="tel" placeholder="Mobile Number"
-        pattern="[0-9]{10}" maxlength="10" required>
-      <textarea id="address" placeholder="Full Delivery Address"
-        required></textarea>
+
+      <h4>Your Details</h4>
+
+      <input
+        id="customerName"
+        placeholder="Your Name"
+        required
+      >
+
+      <input
+        id="phone"
+        type="tel"
+        placeholder="Mobile Number"
+        pattern="[0-9]{10}"
+        maxlength="10"
+        required
+      >
+
+      <textarea
+        id="address"
+        placeholder="Full Delivery Address"
+        required
+      ></textarea>
+
+      <h4>Select Delivery Area</h4>
+
       <select id="areaSelect" required>
         <option value="">Select Delivery Area</option>
       </select>
-      <button class="order-btn" type="submit">Place Order</button>
+
+      <p id="deliveryInfo">
+        Select your area to see delivery charges.
+      </p>
+
+      <button class="order-btn" type="submit">
+        Place Order
+      </button>
+
     </form>
+
     <div class="message" id="orderMessage"></div>
+
   </section>
 
 </main>
@@ -178,68 +348,104 @@ footer{
 </footer>
 
 <script>
+
+/* WELCOME SCREEN: 3 SECONDS */
+setTimeout(function(){
+  document.getElementById("welcomeScreen")
+    .classList.add("hide");
+},3000);
+
 let allProducts = [];
 let cart = [];
 let areas = [];
 
 const productsBox = document.getElementById("products");
 const searchBox = document.getElementById("searchBox");
+const checkoutSection = document.getElementById("checkoutSection");
+const areaSelect = document.getElementById("areaSelect");
 
 function safe(value){
   return String(value ?? "").replace(/[&<>"']/g, c => ({
-    "&":"&amp;","<":"&lt;",">":"&gt;",
-    '"':"&quot;","'":"&#39;"
+    "&":"&amp;",
+    "<":"&lt;",
+    ">":"&gt;",
+    '"':"&quot;",
+    "'":"&#39;"
   }[c]));
 }
 
+/* LOAD PRODUCTS AND AREAS */
 async function loadData(){
   try{
+
     const [productResponse, areaResponse] = await Promise.all([
       fetch("/api/products"),
       fetch("/api/areas")
     ]);
 
-    if(!productResponse.ok) throw new Error("Products load nahi hue");
+    if(!productResponse.ok){
+      throw new Error("Products load nahi hue");
+    }
 
     allProducts = await productResponse.json();
-    areas = areaResponse.ok ? await areaResponse.json() : [];
+
+    areas = areaResponse.ok
+      ? await areaResponse.json()
+      : [];
 
     renderProducts(allProducts);
     renderAreas();
 
   }catch(error){
+
     productsBox.innerHTML =
       "<p>Sabziyan load nahi ho pa rahi hain. Page refresh karein.</p>";
+
   }
 }
 
+/* SHOW PRODUCTS */
 function renderProducts(list){
+
   if(!list.length){
-    productsBox.innerHTML = "<p>Abhi koi sabzi available nahi hai.</p>";
+    productsBox.innerHTML =
+      "<p>Abhi koi sabzi available nahi hai.</p>";
     return;
   }
 
   productsBox.innerHTML = list.map(p => `
     <div class="product">
+
       <img
         src="${safe(p.image || "")}"
         alt="${safe(p.name)}"
         onerror="this.style.display='none'"
       >
+
       <div class="product-info">
+
         <h4>${safe(p.name)}</h4>
+
         <div class="price">
           ₹${safe(p.price)} / ${safe(p.unit || "kg")}
         </div>
-        <button class="add-btn" onclick="addToCart(${Number(p.id)})">
+
+        <button
+          class="add-btn"
+          onclick="addToCart(${Number(p.id)})"
+        >
           Add to Cart
         </button>
+
       </div>
     </div>
   `).join("");
+
 }
 
-searchBox.addEventListener("input", function(){
+/* SEARCH */
+searchBox.addEventListener("input",function(){
+
   const query = this.value.toLowerCase().trim();
 
   const filtered = allProducts.filter(p =>
@@ -247,17 +453,26 @@ searchBox.addEventListener("input", function(){
   );
 
   renderProducts(filtered);
+
 });
 
+/* ADD TO CART */
 function addToCart(id){
-  const product = allProducts.find(p => Number(p.id) === id);
+
+  const product = allProducts.find(
+    p => Number(p.id) === id
+  );
+
   if(!product) return;
 
   const existing = cart.find(item => item.id === id);
 
   if(existing){
+
     existing.quantity++;
+
   }else{
+
     cart.push({
       id:Number(product.id),
       name:product.name,
@@ -265,110 +480,234 @@ function addToCart(id){
       unit:product.unit || "kg",
       quantity:1
     });
+
   }
 
+  checkoutSection.hidden = false;
+
   renderCart();
+
 }
 
-function changeQty(id, amount){
+/* CHANGE QUANTITY */
+function changeQty(id,amount){
+
   const item = cart.find(p => p.id === id);
+
   if(!item) return;
 
   item.quantity += amount;
 
   if(item.quantity <= 0){
+
     cart = cart.filter(p => p.id !== id);
+
   }
 
+  checkoutSection.hidden = cart.length === 0;
+
   renderCart();
+
 }
 
+/* GET DELIVERY CHARGE */
+function getDeliveryCharge(){
+
+  const areaId = Number(areaSelect.value);
+
+  const area = areas.find(
+    a => Number(a.id) === areaId
+  );
+
+  return area ? Number(area.charge) || 0 : 0;
+
+}
+
+/* RENDER CART AND BILL */
 function renderCart(){
+
   const box = document.getElementById("cartItems");
 
   if(!cart.length){
+
     box.innerHTML = "Your cart is empty.";
+
   }else{
+
     box.innerHTML = cart.map(item => `
       <div class="cart-item">
+
         <div>
           <b>${safe(item.name)}</b><br>
           ₹${item.price} × ${item.quantity}
         </div>
+
         <div class="qty">
-          <button type="button" onclick="changeQty(${item.id},-1)">−</button>
+
+          <button
+            type="button"
+            onclick="changeQty(${item.id},-1)"
+          >−</button>
+
           ${item.quantity}
-          <button type="button" onclick="changeQty(${item.id},1)">+</button>
+
+          <button
+            type="button"
+            onclick="changeQty(${item.id},1)"
+          >+</button>
+
         </div>
+
       </div>
     `).join("");
+
   }
 
-  const total = cart.reduce(
-    (sum,item) => sum + item.price * item.quantity,0
+  const subtotal = cart.reduce(
+    (sum,item) =>
+      sum + item.price * item.quantity,
+    0
   );
 
-  document.getElementById("cartTotal").textContent = total;
+  const delivery = cart.length
+    ? getDeliveryCharge()
+    : 0;
+
+  const grandTotal = subtotal + delivery;
+
+  document.getElementById("cartSubtotal").textContent =
+    subtotal;
+
+  document.getElementById("deliveryCharge").textContent =
+    delivery;
+
+  document.getElementById("cartTotal").textContent =
+    grandTotal;
+
   document.getElementById("cartCount").textContent =
-    cart.reduce((sum,item) => sum + item.quantity,0);
+    cart.reduce(
+      (sum,item) => sum + item.quantity,
+      0
+    );
+
+  document.getElementById("deliveryInfo").textContent =
+    areaSelect.value
+      ? "Delivery charges: ₹" + delivery
+      : "Select your area to see delivery charges.";
+
 }
 
+/* LOAD DELIVERY AREAS */
 function renderAreas(){
-  const select = document.getElementById("areaSelect");
 
-  select.innerHTML =
+  areaSelect.innerHTML =
     '<option value="">Select Delivery Area</option>' +
-    areas.map(a =>
-      `<option value="${Number(a.id)}">${safe(a.name)} - Delivery ₹${safe(a.charge)}</option>`
-    ).join("");
+
+    areas.map(a => `
+      <option value="${Number(a.id)}">
+        ${safe(a.name)}
+      </option>
+    `).join("");
+
 }
 
-document.getElementById("orderForm").addEventListener("submit", async function(e){
+/* UPDATE CHARGES WHEN AREA CHANGES */
+areaSelect.addEventListener("change",function(){
+
+  renderCart();
+
+});
+
+/* PLACE ORDER */
+document.getElementById("orderForm")
+.addEventListener("submit",async function(e){
+
   e.preventDefault();
 
   if(!cart.length){
+
     alert("Please add vegetables to your cart first.");
     return;
+
+  }
+
+  if(!areaSelect.value){
+
+    alert("Please select your delivery area.");
+    return;
+
   }
 
   const message = document.getElementById("orderMessage");
+
   message.textContent = "Placing your order...";
 
   const order = {
-    customerName:document.getElementById("customerName").value.trim(),
-    phone:document.getElementById("phone").value.trim(),
-    address:document.getElementById("address").value.trim(),
-    areaId:Number(document.getElementById("areaSelect").value),
+
+    customerName:
+      document.getElementById("customerName").value.trim(),
+
+    phone:
+      document.getElementById("phone").value.trim(),
+
+    address:
+      document.getElementById("address").value.trim(),
+
+    areaId:Number(areaSelect.value),
+
     items:cart.map(item => ({
       productId:item.id,
       quantity:item.quantity
     }))
+
   };
 
   try{
+
     const response = await fetch("/api/orders",{
+
       method:"POST",
-      headers:{"Content-Type":"application/json"},
+
+      headers:{
+        "Content-Type":"application/json"
+      },
+
       body:JSON.stringify(order)
+
     });
 
     const result = await response.json();
 
     if(!response.ok){
-      throw new Error(result.message || "Order place nahi hua.");
+
+      throw new Error(
+        result.message || "Order place nahi hua."
+      );
+
     }
 
-    message.textContent = "Order successfully placed! Thank you.";
+    message.textContent =
+      "Order successfully placed! Thank you.";
+
     cart = [];
+
     renderCart();
+
     this.reset();
 
+    checkoutSection.hidden = true;
+
   }catch(error){
+
     message.textContent = error.message;
+
   }
+
 });
 
+/* START */
 loadData();
+
 </script>
 
 </body>
