@@ -1,1 +1,668 @@
 
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>My Cart | Fresh Veges</title>
+
+<style>
+*{box-sizing:border-box}
+body{
+  margin:0;
+  font-family:Arial,sans-serif;
+  background:#f5f8f3;
+  color:#222;
+}
+header{
+  background:#16833b;
+  color:white;
+  padding:18px;
+}
+.header{
+  max-width:850px;
+  margin:auto;
+  display:flex;
+  justify-content:space-between;
+  align-items:center;
+}
+.header a{
+  color:white;
+  text-decoration:none;
+  font-weight:bold;
+}
+.container{
+  max-width:850px;
+  margin:auto;
+  padding:15px;
+}
+.card{
+  background:white;
+  padding:17px;
+  margin-bottom:16px;
+  border-radius:13px;
+  box-shadow:0 2px 8px #00000010;
+}
+h3{margin-top:0;color:#16833b}
+.item{
+  display:flex;
+  gap:12px;
+  padding:12px 0;
+  border-bottom:1px solid #eee;
+  align-items:center;
+}
+.item img{
+  width:75px;
+  height:75px;
+  object-fit:cover;
+  border-radius:9px;
+  background:#eee;
+}
+.item-info{flex:1;min-width:0}
+.item-info h4{margin:0 0 6px}
+.item-info p{margin:4px 0;color:#16833b;font-weight:bold}
+.qty{
+  display:flex;
+  align-items:center;
+  gap:10px;
+  margin-top:7px;
+}
+.qty button{
+  width:30px;
+  height:30px;
+  border:0;
+  border-radius:6px;
+  background:#16833b;
+  color:white;
+  font-size:18px;
+}
+.remove{
+  background:#ffeaea;
+  color:#c62828;
+  border:0;
+  padding:8px;
+  border-radius:7px;
+  margin-top:7px;
+}
+input,textarea,select{
+  width:100%;
+  padding:13px;
+  margin:7px 0 13px;
+  border:1px solid #ddd;
+  border-radius:8px;
+  font-size:15px;
+  background:white;
+}
+textarea{min-height:85px;resize:vertical}
+button{cursor:pointer}
+.main-btn{
+  width:100%;
+  padding:14px;
+  border:0;
+  border-radius:9px;
+  background:#16833b;
+  color:white;
+  font-weight:bold;
+  font-size:16px;
+  margin-top:8px;
+}
+.secondary-btn{
+  padding:11px;
+  border:0;
+  border-radius:8px;
+  background:#e7f5e9;
+  color:#16833b;
+  font-weight:bold;
+}
+.summary div{
+  display:flex;
+  justify-content:space-between;
+  padding:8px 0;
+}
+.total{
+  font-size:19px;
+  font-weight:bold;
+  border-top:1px solid #ddd;
+  margin-top:8px;
+  padding-top:13px!important;
+}
+.note{
+  background:#fff8df;
+  padding:11px;
+  border-radius:8px;
+  font-size:13px;
+  color:#795b00;
+}
+.status{
+  padding:10px;
+  border-radius:8px;
+  background:#eef7ee;
+  margin:10px 0;
+  font-size:14px;
+}
+.success{
+  background:#e7f7e9;
+  border:1px solid #b6dfbc;
+  padding:18px;
+  border-radius:12px;
+  text-align:center;
+}
+.hidden{display:none}
+@media(max-width:450px){
+  .item img{width:65px;height:65px}
+}
+</style>
+</head>
+
+<body>
+
+<header>
+  <div class="header">
+    <h2>🥬 Fresh Veges</h2>
+    <a href="/">← Continue Shopping</a>
+  </div>
+</header>
+
+<main class="container">
+
+  <div id="orderSuccess" class="card hidden">
+    <div class="success">
+      <h2>🎉 Order Confirmed!</h2>
+      <h3 id="successOrderId"></h3>
+      <p id="successTotal"></p>
+      <p>Payment: Cash on Delivery</p>
+      <p>Payment Status: Pending</p>
+      <p>Thank you for ordering from Fresh Veges ❤️</p>
+      <a href="/" style="color:#16833b;font-weight:bold">Shop More</a>
+    </div>
+  </div>
+
+  <div id="checkoutPage">
+
+    <div class="card">
+      <h3>🛒 Your Cart</h3>
+      <div id="cartItems">Loading cart...</div>
+    </div>
+
+    <div class="card">
+      <h3>🥬 Request Another Vegetable</h3>
+      <p style="font-size:13px;color:#666">
+        Jo sabzi website par nahi hai, uski request bhejein.
+        Admin price batayega.
+      </p>
+
+      <input id="vegName" placeholder="Vegetable name">
+      <input id="vegQuantity" placeholder="Quantity (e.g. 2 kg)">
+      <button class="main-btn" onclick="sendVegRequest()">
+        Send Vegetable Request
+      </button>
+
+      <div id="requestMessage" class="status hidden"></div>
+      <div id="requestList"></div>
+    </div>
+
+    <div class="card">
+      <h3>👤 Delivery Details</h3>
+
+      <label>Customer Name</label>
+      <input id="customerName" maxlength="100" placeholder="Enter your name">
+
+      <label>Mobile Number</label>
+      <input id="phone" type="tel" maxlength="10" inputmode="numeric"
+        placeholder="10 digit mobile number">
+
+      <label>Full Address</label>
+      <textarea id="address" maxlength="500"
+        placeholder="House number, street, landmark..."></textarea>
+
+      <label>Select Delivery Area</label>
+      <select id="areaId">
+        <option value="">Loading areas...</option>
+      </select>
+
+      <p class="note">
+        Delivery charge area ke according automatically calculate hoga.
+      </p>
+    </div>
+
+    <div class="card">
+      <h3>💰 Bill Summary</h3>
+
+      <div class="summary">
+        <div>
+          <span>Vegetable Amount</span>
+          <strong id="subtotal">₹0</strong>
+        </div>
+        <div>
+          <span>Delivery Charge</span>
+          <strong id="deliveryCharge">₹0</strong>
+        </div>
+        <div>
+          <span>Grand Total</span>
+          <strong id="grandTotal">₹0</strong>
+        </div>
+      </div>
+
+      <h3>💵 Payment Method</h3>
+      <div class="status">
+        <strong>Cash on Delivery (COD)</strong><br>
+        Order receive karte samay cash payment karein.
+      </div>
+
+      <button class="main-btn" id="placeOrderBtn" onclick="placeOrder()">
+        Confirm Order
+      </button>
+
+      <p id="orderMessage" style="color:#c62828"></p>
+    </div>
+
+  </div>
+</main>
+
+<script>
+const CART_KEY = "freshVegesCart";
+const REQUEST_KEY = "freshVegesCustomRequests";
+
+let cart = [];
+let areas = [];
+let requests = [];
+
+function escapeHTML(value){
+  return String(value ?? "").replace(/[&<>"']/g,c=>({
+    "&":"&amp;",
+    "<":"&lt;",
+    ">":"&gt;",
+    '"':"&quot;",
+    "'":"&#39;"
+  }[c]));
+}
+
+function money(value){
+  return "₹" + Number(value || 0).toFixed(2);
+}
+
+function getCart(){
+  try{
+    const data = JSON.parse(localStorage.getItem(CART_KEY) || "[]");
+    return Array.isArray(data) ? data : [];
+  }catch(e){
+    return [];
+  }
+}
+
+function saveCart(){
+  localStorage.setItem(CART_KEY,JSON.stringify(cart));
+  renderCart();
+}
+
+function getRequests(){
+  try{
+    const data = JSON.parse(localStorage.getItem(REQUEST_KEY) || "[]");
+    return Array.isArray(data) ? data : [];
+  }catch(e){
+    return [];
+  }
+}
+
+function saveRequests(){
+  localStorage.setItem(REQUEST_KEY,JSON.stringify(requests));
+  renderRequests();
+}
+
+function getProductId(item){
+  return Number(item.productId ?? item.id);
+}
+
+function getQuantity(item){
+  return Number(item.quantity ?? item.qty ?? 1);
+}
+
+function renderCart(){
+  const box = document.getElementById("cartItems");
+
+  if(!cart.length){
+    box.innerHTML = "<p>Your cart is empty. <a href='/'>Shop vegetables</a></p>";
+  }else{
+    box.innerHTML = cart.map((item,index)=>{
+      const quantity = getQuantity(item);
+      const price = Number(item.price || 0);
+      const image = String(item.image || "");
+      const safeImage = /^(https?:\/\/|\/uploads\/)/i.test(image)
+        ? escapeHTML(image) : "";
+
+      return `
+        <div class="item">
+          <img src="${safeImage}" alt="${escapeHTML(item.name)}"
+            onerror="this.style.display='none'">
+          <div class="item-info">
+            <h4>${escapeHTML(item.name)}</h4>
+            <p>${money(price)} / ${escapeHTML(item.unit || "kg")}</p>
+            <strong>${money(price * quantity)}</strong>
+            <div class="qty">
+              <button onclick="changeQty(${index},-1)">−</button>
+              <strong>${quantity}</strong>
+              <button onclick="changeQty(${index},1)">+</button>
+            </div>
+            <button class="remove" onclick="removeItem(${index})">
+              Remove
+            </button>
+          </div>
+        </div>
+      `;
+    }).join("");
+  }
+
+  updateBill();
+}
+
+function changeQty(index,change){
+  const quantity = getQuantity(cart[index]) + change;
+
+  if(quantity < 1) return;
+
+  cart[index].quantity = quantity;
+  delete cart[index].qty;
+  saveCart();
+}
+
+function removeItem(index){
+  if(!confirm("Remove this vegetable from cart?")) return;
+  cart.splice(index,1);
+  saveCart();
+}
+
+function getAcceptedRequests(){
+  return requests.filter(r=>r.status === "Accepted");
+}
+
+function updateBill(){
+  const subtotal = cart.reduce((sum,item)=>
+    sum + Number(item.price || 0) * getQuantity(item),0
+  );
+
+  const customTotal = getAcceptedRequests().reduce((sum,r)=>
+    sum + Number(r.totalPrice || 0),0
+  );
+
+  const area = areas.find(a=>Number(a.id)===Number(
+    document.getElementById("areaId").value
+  ));
+
+  const charge = area ? Number(area.charge || 0) : 0;
+  const finalSubtotal = subtotal + customTotal;
+
+  document.getElementById("subtotal").textContent = money(finalSubtotal);
+  document.getElementById("deliveryCharge").textContent = money(charge);
+  document.getElementById("grandTotal").textContent =
+    money(finalSubtotal + charge);
+}
+
+async function loadAreas(){
+  const select = document.getElementById("areaId");
+
+  try{
+    const response = await fetch("/api/areas");
+    if(!response.ok) throw new Error("Areas load failed");
+
+    areas = await response.json();
+
+    if(!Array.isArray(areas) || !areas.length){
+      select.innerHTML = "<option value=''>No delivery areas available</option>";
+      return;
+    }
+
+    select.innerHTML =
+      "<option value=''>Select your area</option>" +
+      areas.map(a=>`
+        <option value="${Number(a.id)}">
+          ${escapeHTML(a.name)} - ${money(a.charge)}
+        </option>
+      `).join("");
+
+  }catch(error){
+    select.innerHTML = "<option value=''>Unable to load areas</option>";
+  }
+
+  updateBill();
+}
+
+document.getElementById("areaId").addEventListener("change",updateBill);
+
+async function sendVegRequest(){
+  const name = document.getElementById("vegName").value.trim();
+  const quantity = document.getElementById("vegQuantity").value.trim();
+  const message = document.getElementById("requestMessage");
+
+  if(!name || !quantity){
+    alert("Vegetable name and quantity enter karein.");
+    return;
+  }
+
+  try{
+    const response = await fetch("/api/vegetable-requests",{
+      method:"POST",
+      headers:{"Content-Type":"application/json"},
+      body:JSON.stringify({vegetableName:name,quantity})
+    });
+
+    const data = await response.json();
+
+    if(!response.ok || !data.ok){
+      throw new Error(data.message || "Request failed");
+    }
+
+    requests.push({
+      requestId:data.requestId,
+      token:data.token,
+      name:name,
+      quantity:quantity,
+      status:"Pending"
+    });
+
+    saveRequests();
+
+    document.getElementById("vegName").value = "";
+    document.getElementById("vegQuantity").value = "";
+
+    message.classList.remove("hidden");
+    message.textContent =
+      "Request sent! Admin price set karega. Neeche Check Status dabayein.";
+
+  }catch(error){
+    alert(error.message || "Request send nahi hui.");
+  }
+}
+
+function renderRequests(){
+  const box = document.getElementById("requestList");
+
+  if(!requests.length){
+    box.innerHTML = "";
+    updateBill();
+    return;
+  }
+
+  box.innerHTML = requests.map((r,index)=>`
+    <div class="status">
+      <strong>${escapeHTML(r.name)}</strong>
+      (${escapeHTML(r.quantity)})<br>
+      Status: <strong>${escapeHTML(r.status)}</strong>
+      ${r.status === "Priced" ? `
+        <br>Admin Price: <strong>${money(r.totalPrice)}</strong>
+        <br><button class="secondary-btn" onclick="decideRequest(${index},'Accepted')">
+          Accept Price
+        </button>
+        <button class="secondary-btn" onclick="decideRequest(${index},'Rejected')">
+          Reject
+        </button>
+      ` : ""}
+      ${r.status === "Pending" ? `
+        <br><button class="secondary-btn" onclick="checkRequest(${index})">
+          Check Status
+        </button>
+      ` : ""}
+      ${r.status === "Accepted" ? `
+        <br>Added to your order: ${money(r.totalPrice)}
+      ` : ""}
+    </div>
+  `).join("");
+
+  updateBill();
+}
+
+async function checkRequest(index){
+  const r = requests[index];
+
+  try{
+    const response = await fetch("/api/vegetable-requests/check",{
+      method:"POST",
+      headers:{"Content-Type":"application/json"},
+      body:JSON.stringify({token:r.token})
+    });
+
+    const data = await response.json();
+
+    if(!response.ok || !data.ok){
+      throw new Error(data.message || "Status check failed");
+    }
+
+    r.status = data.request.status;
+
+    if(data.request.status === "Priced"){
+      r.totalPrice = Number(data.request.total_price);
+    }
+
+    saveRequests();
+
+    if(r.status === "Pending"){
+      alert("Admin ne abhi price set nahi kiya hai.");
+    }else if(r.status === "Priced"){
+      alert("Admin ne price set kar diya hai. Please accept ya reject karein.");
+    }
+
+  }catch(error){
+    alert(error.message || "Status check nahi ho saka.");
+  }
+}
+
+async function decideRequest(index,decision){
+  const r = requests[index];
+
+  if(!confirm(decision === "Accepted"
+    ? "Is price ko accept karna hai?"
+    : "Is request ko reject karna hai?")) return;
+
+  try{
+    const response = await fetch("/api/vegetable-requests/decision",{
+      method:"POST",
+      headers:{"Content-Type":"application/json"},
+      body:JSON.stringify({token:r.token,decision})
+    });
+
+    const data = await response.json();
+
+    if(!response.ok || !data.ok){
+      throw new Error(data.message || "Decision failed");
+    }
+
+    r.status = decision;
+    saveRequests();
+
+  }catch(error){
+    alert(error.message || "Update nahi ho saka.");
+  }
+}
+
+async function placeOrder(){
+  const name = document.getElementById("customerName").value.trim();
+  const phone = document.getElementById("phone").value.trim();
+  const address = document.getElementById("address").value.trim();
+  const areaId = Number(document.getElementById("areaId").value);
+  const message = document.getElementById("orderMessage");
+  const button = document.getElementById("placeOrderBtn");
+
+  message.textContent = "";
+
+  if(!cart.length && !getAcceptedRequests().length){
+    alert("Your cart is empty.");
+    return;
+  }
+
+  if(!name || !/^[6-9][0-9]{9}$/.test(phone) || !address || !areaId){
+    alert("Please enter valid name, 10 digit mobile number, address and delivery area.");
+    return;
+  }
+
+  if(cart.length > 50){
+    alert("Cart mein bahut zyada items hain.");
+    return;
+  }
+
+  const items = cart.map(item=>({
+    productId:getProductId(item),
+    quantity:getQuantity(item)
+  }));
+
+  const customRequests = getAcceptedRequests().map(r=>({
+    requestId:Number(r.requestId),
+    token:r.token
+  }));
+
+  button.disabled = true;
+  button.textContent = "Placing Order...";
+
+  try{
+    const response = await fetch("/api/orders",{
+      method:"POST",
+      headers:{"Content-Type":"application/json"},
+      body:JSON.stringify({
+        customerName:name,
+        phone:phone,
+        address:address,
+        areaId:areaId,
+        paymentMethod:"COD",
+        items:items,
+        customRequests:customRequests
+      })
+    });
+
+    const data = await response.json();
+
+    if(!response.ok || !data.ok){
+      throw new Error(data.message || "Order place nahi hua.");
+    }
+
+    localStorage.removeItem(CART_KEY);
+    localStorage.removeItem(REQUEST_KEY);
+
+    document.getElementById("checkoutPage").classList.add("hidden");
+    document.getElementById("orderSuccess").classList.remove("hidden");
+
+    document.getElementById("successOrderId").textContent =
+      "Order ID: " + data.orderId;
+
+    document.getElementById("successTotal").textContent =
+      "Total Amount: " + money(data.total);
+
+    window.scrollTo({top:0,behavior:"smooth"});
+
+  }catch(error){
+    message.textContent = error.message ||
+      "Order place nahi hua. Please try again.";
+  }finally{
+    button.disabled = false;
+    button.textContent = "Confirm Order";
+  }
+}
+
+cart = getCart();
+requests = getRequests();
+
+renderCart();
+renderRequests();
+loadAreas();
+</script>
+
+</body>
+</html>
+
