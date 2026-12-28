@@ -23,9 +23,12 @@ button{border:0;padding:11px 15px;border-radius:7px;cursor:pointer;font-weight:b
 small{color:#777}
 .hidden{display:none}
 h2{color:#176b3b}
+.request-card{background:#f7fbf6;border:1px solid #dcebdc;border-radius:9px;padding:14px;margin:12px 0}
+.status-text{font-weight:bold;color:#176b3b}
 </style>
 </head>
 <body>
+
 <header>
   <strong>🥬 Fresh Veges Admin</strong>
   <button id="logout" class="red hidden">Logout</button>
@@ -94,6 +97,14 @@ h2{color:#176b3b}
     <div id="orderList">Loading...</div>
   </section>
 
+  <!-- CUSTOMER VEGETABLE REQUESTS -->
+  <section class="card">
+    <h2>🥬 Customer Vegetable Requests</h2>
+    <p>Yahan sirf woh sabjiyon ki requests dikhegi jo customer ne alag se bheji hain.</p>
+    <button class="green" id="refreshVegRequests">Refresh Requests</button>
+    <div id="vegRequestList">Loading requests...</div>
+  </section>
+
   <section class="card">
     <h2>Delivery Areas</h2>
     <form id="areaForm">
@@ -112,26 +123,45 @@ h2{color:#176b3b}
 const $=id=>document.getElementById(id);
 const money=n=>'₹'+Number(n||0).toFixed(2);
 const esc=s=>String(s??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
+
 async function api(url,options={}){
- const r=await fetch(url,{...options,credentials:'same-origin',
- headers:{'Content-Type':'application/json',...(options.headers||{})}});
+ const r=await fetch(url,{
+  ...options,
+  credentials:'same-origin',
+  headers:{'Content-Type':'application/json',...(options.headers||{})}
+ });
  const d=await r.json();
- if(!r.ok)throw Error(d.error||'Request failed');
+ if(!r.ok)throw Error(d.message||d.error||'Request failed');
  return d;
 }
-const send=(url,method,data)=>api(url,{method,body:JSON.stringify(data)});
+
+const send=(url,method,data)=>api(url,{
+ method,
+ body:JSON.stringify(data)
+});
 
 async function loadAll(){
- const [s,p,o,a]=await Promise.all([
- api('/api/admin/summary'),api('/api/admin/products'),
- api('/api/admin/orders'),api('/api/admin/areas')
+ const [s,p,o,a,v]=await Promise.all([
+  api('/api/admin/summary'),
+  api('/api/admin/products'),
+  api('/api/admin/orders'),
+  api('/api/admin/areas'),
+  api('/api/admin/vegetable-requests')
  ]);
- $('statProducts').textContent=s.products;
- $('statOrders').textContent=s.orders;
+
+ $('statProducts').textContent=s.products??0;
+ $('statOrders').textContent=s.orders??0;
  $('statSales').textContent=money(s.sales);
- $('statPending').textContent=s.pending;
- drawProducts(p);drawOrders(o);drawAreas(a);
+ $('statPending').textContent=s.pending??s.pendingOrders??0;
+
+ drawProducts(p);
+ drawOrders(o);
+ drawAreas(a);
+ drawVegetableRequests(v);
 }
+
+/* PRODUCTS */
+
 function drawProducts(list){
  $('productList').innerHTML=list.length?list.map(p=>`
  <div class="row">
@@ -143,40 +173,64 @@ function drawProducts(list){
  </div>`).join(''):'No vegetables added yet.';
  window.productData=list;
 }
+
 window.editProduct=id=>{
- const p=window.productData.find(x=>x.id===id);if(!p)return;
- $('productId').value=p.id;$('pName').value=p.name;
- $('pCategory').value=p.category;$('pPrice').value=p.price;
- $('pUnit').value=p.unit;$('pImage').value=p.image;
- $('pDescription').value=p.description;$('pStock').value=p.stock;
+ const p=window.productData.find(x=>x.id===id);
+ if(!p)return;
+ $('productId').value=p.id;
+ $('pName').value=p.name;
+ $('pCategory').value=p.category;
+ $('pPrice').value=p.price;
+ $('pUnit').value=p.unit;
+ $('pImage').value=p.image;
+ $('pDescription').value=p.description;
+ $('pStock').value=p.stock;
  $('productHeading').textContent='Edit Vegetable';
  window.scrollTo({top:0,behavior:'smooth'});
 };
+
 $('cancelEdit').onclick=()=>{
- $('productForm').reset();$('productId').value='';
+ $('productForm').reset();
+ $('productId').value='';
  $('productHeading').textContent='Add New Vegetable';
- $('pCategory').value='Vegetables';$('pStock').value='0';
+ $('pCategory').value='Vegetables';
+ $('pStock').value='0';
 };
+
 $('productForm').onsubmit=async e=>{
  e.preventDefault();
  const id=$('productId').value;
  const data={
- name:$('pName').value,category:$('pCategory').value,
- price:Number($('pPrice').value),unit:$('pUnit').value,
- image:$('pImage').value,description:$('pDescription').value,
- stock:Number($('pStock').value),active:true
+  name:$('pName').value,
+  category:$('pCategory').value,
+  price:Number($('pPrice').value),
+  unit:$('pUnit').value,
+  image:$('pImage').value,
+  description:$('pDescription').value,
+  stock:Number($('pStock').value),
+  active:true
  };
  try{
- await send(id?'/api/admin/products/'+id:'/api/admin/products',id?'PUT':'POST',data);
- $('productMsg').textContent='Vegetable saved successfully!';
- $('cancelEdit').click();await loadAll();
- }catch(err){$('productMsg').textContent=err.message;}
+  await send(id?'/api/admin/products/'+id:'/api/admin/products',id?'PUT':'POST',data);
+  $('productMsg').textContent='Vegetable saved successfully!';
+  $('cancelEdit').click();
+  await loadAll();
+ }catch(err){
+  $('productMsg').textContent=err.message;
+ }
 };
+
 window.deleteProduct=async id=>{
  if(!confirm('Delete this vegetable?'))return;
- try{await api('/api/admin/products/'+id,{method:'DELETE'});await loadAll();}
- catch(e){alert(e.message);}
+ try{
+  await api('/api/admin/products/'+id,{method:'DELETE'});
+  await loadAll();
+ }catch(e){
+  alert(e.message);
+ }
 };
+
+/* CUSTOMER ORDERS */
 
 function drawOrders(list){
  $('orderList').innerHTML=list.length?list.map(o=>`
@@ -185,7 +239,7 @@ function drawOrders(list){
  Phone: ${esc(o.phone)}<br>
  Address: ${esc(o.address)}<br>
  Area: ${esc(o.area_name||'Not available')}<br>
- Items: ${o.items.map(i=>esc(i.name)+' × '+i.quantity).join(', ')}<br>
+ Items: ${(o.items||[]).map(i=>esc(i.name)+' × '+esc(i.quantity)).join(', ')}<br>
  Subtotal: ${money(o.subtotal)} · Delivery: ${money(o.delivery_charge)}<br>
  <b>Total: ${money(o.total)}</b><br>
  <small>${esc(o.created_at)}</small><br>
@@ -196,70 +250,199 @@ function drawOrders(list){
  <button class="green" onclick="updateStatus(${o.id})">Update Status</button>
  </div>`).join(''):'No orders received yet.';
 }
+
 window.updateStatus=async id=>{
  try{
- await send('/api/admin/orders/'+id+'/status','PUT',{status:$('status'+id).value});
- alert('Order status updated');await loadAll();
- }catch(e){alert(e.message);}
+  await send('/api/admin/orders/'+id+'/status','PUT',{
+   status:$('status'+id).value
+  });
+  alert('Order status updated');
+  await loadAll();
+ }catch(e){
+  alert(e.message);
+ }
 };
+
 $('refreshOrders').onclick=()=>loadAll().catch(e=>alert(e.message));
+
+/* CUSTOMER VEGETABLE REQUESTS */
+
+function drawVegetableRequests(list){
+ const box=$('vegRequestList');
+
+ if(!Array.isArray(list)||!list.length){
+  box.innerHTML='No vegetable requests received yet.';
+  return;
+ }
+
+ box.innerHTML=list.map(r=>`
+  <div class="request-card">
+   <b>🥬 Request #${r.id} - ${esc(r.vegetable_name)}</b>
+   <p>Quantity: <b>${esc(r.quantity)}</b></p>
+   <p>Status: <span class="status-text">${esc(r.status)}</span></p>
+   <small>Request Date: ${esc(r.created_at)}</small>
+
+   ${r.status==='Pending'?`
+    <label>Total Price (₹)</label>
+    <input
+      type="number"
+      min="0.01"
+      step="0.01"
+      id="vegPrice${r.id}"
+      placeholder="Enter total price"
+    >
+    <button class="green" onclick="setVegRequestPrice(${r.id})">
+      Send Price to Customer
+    </button>
+   `:''}
+
+   ${r.status==='Priced'?`
+    <p><b>Price sent to customer: ${money(r.total_price)}</b></p>
+    <p>Customer ko Cart mein price check karna hai.</p>
+   `:''}
+
+   ${r.status==='Accepted'?`
+    <p> <b>Customer accepted price: ${money(r.total_price)}</b></p>
+   `:''}
+
+   ${r.status==='Rejected'?`
+    <p>Customer ne price reject kar diya.</p>
+   `:''}
+
+   ${r.status==='Ordered'?`
+    <p>Customer ne is sabji ko order mein add kar diya.</p>
+    <p><b>Price: ${money(r.total_price)}</b></p>
+   `:''}
+  </div>
+ `).join('');
+}
+
+window.setVegRequestPrice=async id=>{
+ const input=$('vegPrice'+id);
+ const price=Number(input.value);
+
+ if(!Number.isFinite(price)||price<=0){
+  alert('Please valid price enter karein.');
+  return;
+ }
+
+ if(!confirm('Customer ko '+money(price)+' price bhejna hai?')){
+  return;
+ }
+
+ try{
+  await send('/api/admin/vegetable-requests/'+id+'/price','POST',{
+   totalPrice:price
+  });
+
+  alert('Price customer ko bhej diya gaya hai!');
+  await loadAll();
+ }catch(e){
+  alert(e.message);
+ }
+};
+
+$('refreshVegRequests').onclick=()=>{
+ loadAll().catch(e=>alert(e.message));
+};
+
+/* DELIVERY AREAS */
 
 function drawAreas(list){
  $('areaList').innerHTML=list.map(a=>`
- <div class="row">${esc(a.name)} · ${money(a.charge)}
+ <div class="row">
+ ${esc(a.name)} · ${money(a.charge)}
  <small>${a.active?'Active':'Inactive'}</small>
  <button class="grey" onclick="editArea(${a.id})">Edit</button>
- <button class="red" onclick="removeArea(${a.id})">Disable</button></div>`).join('')||'No areas added.';
+ <button class="red" onclick="removeArea(${a.id})">Disable</button>
+ </div>`).join('')||'No areas added.';
  window.areaData=list;
 }
+
 $('areaForm').onsubmit=async e=>{
  e.preventDefault();
  try{
- await send('/api/admin/areas','POST',{
- name:$('areaName').value,charge:Number($('areaCharge').value)
- });
- e.target.reset();$('areaCharge').value=0;await loadAll();
- }catch(err){alert(err.message);}
-};
-window.editArea=async id=>{
- const a=window.areaData.find(x=>x.id===id);if(!a)return;
- const name=prompt('Area name:',a.name);if(name===null)return;
- const charge=prompt('Delivery charge:',a.charge);if(charge===null)return;
- if(!name.trim()||!Number.isFinite(Number(charge))||Number(charge)<0)return alert('Invalid details');
- try{await send('/api/admin/areas/'+id,'PUT',{name,charge:Number(charge),active:true});await loadAll();}
- catch(e){alert(e.message);}
-};
-window.removeArea=async id=>{
- if(!confirm('Disable this delivery area?'))return;
- try{await api('/api/admin/areas/'+id,{method:'DELETE'});await loadAll();}
- catch(e){alert(e.message);}
+  await send('/api/admin/areas','POST',{
+   name:$('areaName').value,
+   charge:Number($('areaCharge').value)
+  });
+  e.target.reset();
+  $('areaCharge').value=0;
+  await loadAll();
+ }catch(err){
+  alert(err.message);
+ }
 };
 
-$('loginForm').onsubmit=async e=>{
- e.preventDefault();$('loginMsg').textContent='Logging in...';
+window.editArea=async id=>{
+ const a=window.areaData.find(x=>x.id===id);
+ if(!a)return;
+ const name=prompt('Area name:',a.name);
+ if(name===null)return;
+ const charge=prompt('Delivery charge:',a.charge);
+ if(charge===null)return;
+ if(!name.trim()||!Number.isFinite(Number(charge))||Number(charge)<0)
+  return alert('Invalid details');
  try{
- await send('/api/admin/login','POST',{
- email:$('email').value,password:$('password').value
- });
- $('login').classList.add('hidden');
- $('dashboard').classList.remove('hidden');
- $('logout').classList.remove('hidden');
- await loadAll();
- }catch(err){$('loginMsg').textContent=err.message;}
+  await send('/api/admin/areas/'+id,'PUT',{
+   name,charge:Number(charge),active:true
+  });
+  await loadAll();
+ }catch(e){
+  alert(e.message);
+ }
 };
+
+window.removeArea=async id=>{
+ if(!confirm('Disable this delivery area?'))return;
+ try{
+  await api('/api/admin/areas/'+id,{method:'DELETE'});
+  await loadAll();
+ }catch(e){
+  alert(e.message);
+ }
+};
+
+/* ADMIN LOGIN */
+
+$('loginForm').onsubmit=async e=>{
+ e.preventDefault();
+ $('loginMsg').textContent='Logging in...';
+ try{
+  await send('/api/admin/login','POST',{
+   email:$('email').value,
+   password:$('password').value
+  });
+
+  $('login').classList.add('hidden');
+  $('dashboard').classList.remove('hidden');
+  $('logout').classList.remove('hidden');
+
+  await loadAll();
+ }catch(err){
+  $('loginMsg').textContent=err.message;
+ }
+};
+
 $('logout').onclick=async()=>{
- try{await api('/api/admin/logout',{method:'POST'});}catch(e){}
+ try{
+  await api('/api/admin/logout',{method:'POST'});
+ }catch(e){}
  location.reload();
 };
+
+/* CHECK EXISTING LOGIN */
+
 (async()=>{
  try{
- await api('/api/admin/me');
- $('login').classList.add('hidden');
- $('dashboard').classList.remove('hidden');
- $('logout').classList.remove('hidden');
- await loadAll();
+  await api('/api/admin/me');
+  $('login').classList.add('hidden');
+  $('dashboard').classList.remove('hidden');
+  $('logout').classList.remove('hidden');
+  await loadAll();
  }catch(e){}
 })();
 </script>
 </body>
 </html>
+
