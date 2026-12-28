@@ -127,7 +127,75 @@ app.post('/api/orders',(req,res)=>{
 app.post('/api/push/subscribe',(req,res)=>{const s=req.body;if(!s||!s.endpoint||!s.keys) return res.status(400).json({error:'Invalid subscription'});db.prepare('INSERT OR IGNORE INTO push_subscriptions(subscription_json) VALUES(?)').run(JSON.stringify(s));res.json({ok:true});});
 app.get('/api/push/public-key',(req,res)=>res.json({key:process.env.VAPID_PUBLIC_KEY||''}));
 
+// Admin: View customer vegetable requests
+app.get('/api/admin/vegetable-requests',(req,res)=>{
+  const requests=db.prepare(
+    'SELECT id,vegetable_name,quantity,status,total_price,created_at FROM vegetable_requests ORDER BY id DESC'
+  ).all();
+
+  res.json(requests);
+});
+// Customer: Check vegetable request price
+app.post('/api/vegetable-requests/check',(req,res)=>{
+  const id=Number(req.body.requestId);
+  const token=String(req.body.token||'');
+
+  if(!Number.isInteger(id)||!token){
+    return res.status(400).json({error:'Invalid request'});
+  }
+
+  const tokenHash=crypto.createHash('sha256').update(token).digest('hex');
+
+  const request=db.prepare(
+    'SELECT id,vegetable_name,quantity,status,total_price FROM vegetable_requests WHERE id=? AND token_hash=?'
+  ).get(id,tokenHash);
+
+  if(!request)return res.status(404).json({error:'Request not found'});
+
+  res.json(request);
+});
+
+// Customer: Accept or reject the price
+app.post('/api/vegetable-requests/decision',(req,res)=>{
+  const id=Number(req.body.requestId);
+  const token=String(req.body.token||'');
+  const decision=req.body.decision;
+
+  if(!Number.isInteger(id)||!token||!['Accepted','Rejected'].includes(decision)){
+    return res.status(400).json({error:'Invalid request'});
+  }
+
+  const tokenHash=crypto.createHash('sha256').update(token).digest('hex');
+
+  const result=db.prepare(
+    "UPDATE vegetable_requests SET status=? WHERE id=? AND token_hash=? AND status='Priced'"
+  ).run(decision,id,tokenHash);
+
+  if(!result.changes){
+    return res.status(400).json({error:'Price not available or request already processed'});
+  }
+
+  res.json({ok:true,status:decision});
+});
 app.use('/api/admin',requireOwner);
+// Admin: Set price for requested vegetable
+app.put('/api/admin/vegetable-requests/:id/price',(req,res)=>{
+  const price=Number(req.body.totalPrice);
+
+  if(!Number.isFinite(price) || price<0){
+    return res.status(400).json({error:'Enter a valid price'});
+  }
+
+  const result=db.prepare(
+    "UPDATE vegetable_requests SET total_price=?,status='Priced' WHERE id=? AND status='Pending'"
+  ).run(price,Number(req.params.id));
+
+  if(!result.changes){
+    return res.status(404).json({error:'Request not found or already priced'});
+  }
+
+  res.json({ok:true,message:'Price saved successfully'});
+});
 app.get('/api/admin/summary',(req,res)=>res.json({products:db.prepare('SELECT COUNT(*) n FROM products WHERE active=1').get().n,orders:db.prepare("SELECT COUNT(*) n FROM orders WHERE date(created_at)=date('now','localtime')").get().n,sales:db.prepare("SELECT COALESCE(SUM(total),0) n FROM orders WHERE date(created_at)=date('now','localtime') AND status!='Cancelled'").get().n,pending:db.prepare("SELECT COUNT(*) n FROM orders WHERE status='Pending'").get().n}));
 app.get('/api/admin/products',(req,res)=>res.json(db.prepare('SELECT * FROM products ORDER BY id DESC').all()));
 app.post('/api/admin/products', (req,res)=>{const {name,category,price,unit,image,description,stock}=req.body;if(!name||!Number.isFinite(Number(price))||Number(price)<0)return res.status(400).json({error:'Name and valid price are required'});const r=db.prepare('INSERT INTO products(name,category,price,unit,image,description,stock) VALUES(?,?,?,?,?,?,?)').run(name,category||'Vegetables',Number(price),unit||'kg',image||'',description||'',Number(stock)||0);res.status(201).json({id:r.lastInsertRowid});});
