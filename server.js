@@ -1,3 +1,4 @@
+
 require('dotenv').config();
 
 const express = require('express');
@@ -288,6 +289,7 @@ app.post('/api/vegetable-requests', (req, res) => {
 
 app.post('/api/vegetable-requests/check', (req, res) => {
   const token = String(req.body.token || '');
+
   const tokenHash = crypto.createHash('sha256').update(token).digest('hex');
 
   const request = db.prepare(
@@ -489,6 +491,71 @@ app.post('/api/orders', (req, res) => {
   }
 });
 
+// CUSTOMER ORDER HISTORY LOOKUP
+
+const orderLookupLimiter = rateLimit({
+  windowMs: 15 * 60 * 1000,
+  limit: 20,
+  standardHeaders: 'draft-7',
+  legacyHeaders: false,
+  message: {
+    ok: false,
+    message: 'Too many attempts. Please try again later.'
+  }
+});
+
+app.post('/api/orders/lookup', orderLookupLimiter, (req, res) => {
+  const orderId = Number(req.body.orderId);
+  const phone = String(req.body.phone || '').replace(/[\s-]/g, '');
+
+  if (!Number.isInteger(orderId) || orderId < 1 ||
+      !/^[6-9][0-9]{9}$/.test(phone)) {
+    return res.status(400).json({
+      ok: false,
+      message: 'Please enter a valid Order ID and 10 digit mobile number.'
+    });
+  }
+
+  const order = db.prepare(`
+    SELECT orders.*, areas.name AS area_name
+    FROM orders
+    LEFT JOIN areas ON areas.id = orders.area_id
+    WHERE orders.id = ? AND orders.phone = ?
+  `).get(orderId, phone);
+
+  if (!order) {
+    return res.status(404).json({
+      ok: false,
+      message: 'Order not found. Please check Order ID and mobile number.'
+    });
+  }
+
+  let items = [];
+
+  try {
+    items = JSON.parse(order.items_json || '[]');
+  } catch {
+    items = [];
+  }
+
+  res.json({
+    ok: true,
+    order: {
+      id: order.id,
+      customer_name: order.customer_name,
+      items,
+      subtotal: order.subtotal,
+      delivery_charge: order.delivery_charge,
+      total: order.total,
+      status: order.status,
+      payment_method: order.payment_method,
+      payment_status: order.payment_status,
+      area_name: order.area_name,
+      created_at: order.created_at
+    }
+  });
+});
+
 // PUSH NOTIFICATIONS
 
 app.get('/api/push/public-key', (req, res) => {
@@ -545,6 +612,7 @@ app.post('/api/admin/vegetable-requests/:id/price', (req, res) => {
 app.get('/api/admin/summary', (req, res) => {
   const products = db.prepare('SELECT COUNT(*) AS count FROM products').get();
   const orders = db.prepare('SELECT COUNT(*) AS count FROM orders').get();
+
   const pending = db.prepare(
     "SELECT COUNT(*) AS count FROM orders WHERE status IN ('Pending', 'Accepted')"
   ).get();
@@ -693,7 +761,6 @@ app.get('/api/admin/orders', (req, res) => {
     ORDER BY orders.id DESC
   `).all();
 
-  
   res.json(orders.map(order => ({
     ...order,
     items: JSON.parse(order.items_json || '[]')
@@ -713,10 +780,7 @@ app.put('/api/admin/orders/:id/status', (req, res) => {
   const status = String(req.body.status || '');
 
   if (!allowed.includes(status)) {
-    return res.status(400).json({
-      ok: false,
-      message: 'Invalid order status'
-    });
+    return res.status(400).json({ ok: false, message: 'Invalid order status' });
   }
 
   const result = db.prepare(
@@ -726,14 +790,11 @@ app.put('/api/admin/orders/:id/status', (req, res) => {
   res.json({ ok: result.changes > 0 });
 });
 
-app.put('/api/admin/orders/:id/payment-status', (req, res) => {
+app.put('/api/admin/orders/:id/payment', (req, res) => {
   const paymentStatus = String(req.body.paymentStatus || '');
 
   if (!['Pending', 'Paid'].includes(paymentStatus)) {
-    return res.status(400).json({
-      ok: false,
-      message: 'Invalid payment status'
-    });
+    return res.status(400).json({ ok: false, message: 'Invalid payment status' });
   }
 
   const result = db.prepare(
@@ -742,6 +803,8 @@ app.put('/api/admin/orders/:id/payment-status', (req, res) => {
 
   res.json({ ok: result.changes > 0 });
 });
+
+// SETTINGS
 
 app.get('/api/admin/settings', (req, res) => {
   const rows = db.prepare('SELECT * FROM settings').all();
@@ -755,48 +818,53 @@ app.get('/api/admin/settings', (req, res) => {
 });
 
 app.put('/api/admin/settings', (req, res) => {
-  const update = db.prepare(`
-    INSERT INTO settings (key, value)
-    VALUES (?, ?)
-    ON CONFLICT(key) DO UPDATE SET value = excluded.value
-  `);
+  const entries = Object.entries(req.body || {});
 
-  const transaction = db.transaction(data => {
-    for (const [key, value] of Object.entries(data || {})) {
-      update.run(String(key), String(value));
+  const save = db.transaction(() => {
+    for (const [key, value] of entries) {
+      if (typeof key !== 'string' || key.length > 100) continue;
+
+      db.prepare(`
+        INSERT INTO settings (key, value)
+        VALUES (?, ?)
+        ON CONFLICT(key) DO UPDATE SET value = excluded.value
+      `).run(key, String(value));
     }
   });
 
-  transaction(req.body);
+  save();
   res.json({ ok: true });
 });
+
+// HEALTH CHECK
 
 app.get('/api/health', (req, res) => {
   res.json({
     ok: true,
-    service: 'Fresh Veges',
-    time: new Date().toISOString()
+    message: 'Fresh Veges server is running'
   });
 });
+
+// ADMIN PAGE
 
 app.get('/admin', (req, res) => {
   res.sendFile(path.join(PUBLIC_DIR, 'admin.html'));
 });
 
+// MAIN WEBSITE
+
 app.get('*', (req, res) => {
   res.sendFile(path.join(PUBLIC_DIR, 'index.html'));
 });
 
+// ERROR HANDLER
+
 app.use((err, req, res, next) => {
   console.error('Server error:', err);
 
-  if (res.headersSent) {
-    return next(err);
-  }
-
   res.status(500).json({
     ok: false,
-    message: 'Server error. Please try again.'
+    message: 'Something went wrong. Please try again.'
   });
 });
 
