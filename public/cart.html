@@ -582,11 +582,10 @@ async function placeOrder(){
   }
 
   const customRequests = requests
-    .filter(r => r.status === 'Accepted')
-    .map(r => ({
-      requestId:r.requestId,
-      token:r.token
-    }));
+  .filter(r => r.status === 'Accepted')
+  .map(r => ({
+    token:r.token
+  }));
 
   const items = cart.map(item => ({
     productId:Number(item.productId || item.id),
