@@ -712,17 +712,39 @@ app.post('/api/admin/products', (req, res) => {
 
 app.put('/api/admin/products/:id', (req, res) => {
   const id = Number(req.params.id);
-  const { name, category, price, unit, image, description, active, stock } = req.body;
+  const {
+    name,
+    category,
+    price,
+    unit,
+    image,
+    description,
+    active,
+    stock
+  } = req.body;
 
-  if (!Number.isInteger(id) || !String(name || '').trim() ||
-      !Number.isFinite(Number(price)) || Number(price) < 0) {
-    return res.status(400).json({ ok: false, message: 'Invalid product details' });
+  if (
+    !Number.isInteger(id) ||
+    !String(name || '').trim() ||
+    !Number.isFinite(Number(price)) ||
+    Number(price) < 0
+  ) {
+    return res.status(400).json({
+      ok: false,
+      message: 'Invalid product details'
+    });
   }
 
   const result = db.prepare(`
     UPDATE products SET
-      name = ?, category = ?, price = ?, unit = ?,
-      image = ?, description = ?, active = ?, stock = ?
+      name = ?,
+      category = ?,
+      price = ?,
+      unit = ?,
+      image = ?,
+      description = ?,
+      active = ?,
+      stock = ?
     WHERE id = ?
   `).run(
     String(name).trim(),
@@ -736,7 +758,9 @@ app.put('/api/admin/products/:id', (req, res) => {
     id
   );
 
-  res.json({ ok: result.changes > 0 });
+  res.json({
+    ok: result.changes > 0
+  });
 });
 
 app.delete('/api/admin/products/:id', (req, res) => {
@@ -744,12 +768,17 @@ app.delete('/api/admin/products/:id', (req, res) => {
     'DELETE FROM products WHERE id = ?'
   ).run(Number(req.params.id));
 
-  res.json({ ok: result.changes > 0 });
+  res.json({
+    ok: result.changes > 0
+  });
 });
 
 app.post('/api/admin/upload', upload.single('image'), (req, res) => {
   if (!req.file) {
-    return res.status(400).json({ ok: false, message: 'Please upload a valid image' });
+    return res.status(400).json({
+      ok: false,
+      message: 'Please upload a valid image'
+    });
   }
 
   res.json({
@@ -761,7 +790,9 @@ app.post('/api/admin/upload', upload.single('image'), (req, res) => {
 // DELIVERY AREAS
 
 app.get('/api/admin/areas', (req, res) => {
-  res.json(db.prepare('SELECT * FROM areas ORDER BY id DESC').all());
+  res.json(
+    db.prepare('SELECT * FROM areas ORDER BY id DESC').all()
+  );
 });
 
 app.post('/api/admin/areas', (req, res) => {
@@ -769,14 +800,21 @@ app.post('/api/admin/areas', (req, res) => {
   const charge = Number(req.body.charge);
 
   if (!name || !Number.isFinite(charge) || charge < 0) {
-    return res.status(400).json({ ok: false, message: 'Invalid area details' });
+    return res.status(400).json({
+      ok: false,
+      message: 'Invalid area details'
+    });
   }
 
-  const result = db.prepare(
-    'INSERT INTO areas (name, charge) VALUES (?, ?)'
-  ).run(name, charge);
+  const result = db.prepare(`
+    INSERT INTO areas (name, charge)
+    VALUES (?, ?)
+  `).run(name, charge);
 
-  res.json({ ok: true, id: result.lastInsertRowid });
+  res.json({
+    ok: true,
+    id: result.lastInsertRowid
+  });
 });
 
 app.put('/api/admin/areas/:id', (req, res) => {
@@ -785,15 +823,26 @@ app.put('/api/admin/areas/:id', (req, res) => {
   const active = req.body.active === false || req.body.active === 0 ? 0 : 1;
 
   if (!name || !Number.isFinite(charge) || charge < 0) {
-    return res.status(400).json({ ok: false, message: 'Invalid area details' });
+    return res.status(400).json({
+      ok: false,
+      message: 'Invalid area details'
+    });
   }
 
   const result = db.prepare(`
-    UPDATE areas SET name = ?, charge = ?, active = ?
+    UPDATE areas
+    SET name = ?, charge = ?, active = ?
     WHERE id = ?
-  `).run(name, charge, active, Number(req.params.id));
+  `).run(
+    name,
+    charge,
+    active,
+    Number(req.params.id)
+  );
 
-  res.json({ ok: result.changes > 0 });
+  res.json({
+    ok: result.changes > 0
+  });
 });
 
 app.delete('/api/admin/areas/:id', (req, res) => {
@@ -802,26 +851,47 @@ app.delete('/api/admin/areas/:id', (req, res) => {
       'DELETE FROM areas WHERE id = ?'
     ).run(Number(req.params.id));
 
-    res.json({ ok: result.changes > 0 });
+    res.json({
+      ok: result.changes > 0
+    });
   } catch {
-    res.status(400).json({ ok: false, message: 'Area is used by existing orders and cannot be deleted' });
+    res.status(400).json({
+      ok: false,
+      message: 'Area is used by existing orders and cannot be deleted'
+    });
   }
-});
-
-// ORDERS
+  // ADMIN ORDERS
 
 app.get('/api/admin/orders', (req, res) => {
   const orders = db.prepare(`
-    SELECT orders.*, areas.name AS area_name
+    SELECT
+      orders.*,
+      areas.name AS area_name,
+      CASE
+        WHEN datetime(orders.created_at) <= datetime('now', '-48 hours')
+        THEN 1
+        ELSE 0
+      END AS can_delete
     FROM orders
     LEFT JOIN areas ON areas.id = orders.area_id
     ORDER BY orders.id DESC
   `).all();
 
-  res.json(orders.map(order => ({
-    ...order,
-    items: JSON.parse(order.items_json || '[]')
-  })));
+  res.json(orders.map(order => {
+    let items = [];
+
+    try {
+      items = JSON.parse(order.items_json || '[]');
+    } catch {
+      items = [];
+    }
+
+    return {
+      ...order,
+      items,
+      can_delete: Boolean(order.can_delete)
+    };
+  }));
 });
 
 app.put('/api/admin/orders/:id/status', (req, res) => {
@@ -837,34 +907,97 @@ app.put('/api/admin/orders/:id/status', (req, res) => {
   const status = String(req.body.status || '');
 
   if (!allowed.includes(status)) {
-    return res.status(400).json({ ok: false, message: 'Invalid order status' });
+    return res.status(400).json({
+      ok: false,
+      message: 'Invalid order status'
+    });
   }
 
   const result = db.prepare(
     'UPDATE orders SET status = ? WHERE id = ?'
   ).run(status, Number(req.params.id));
 
-  res.json({ ok: result.changes > 0 });
+  res.json({
+    ok: result.changes > 0
+  });
 });
 
 app.put('/api/admin/orders/:id/payment', (req, res) => {
   const paymentStatus = String(req.body.paymentStatus || '');
 
   if (!['Pending', 'Paid'].includes(paymentStatus)) {
-    return res.status(400).json({ ok: false, message: 'Invalid payment status' });
+    return res.status(400).json({
+      ok: false,
+      message: 'Invalid payment status'
+    });
   }
 
   const result = db.prepare(
     'UPDATE orders SET payment_status = ? WHERE id = ?'
   ).run(paymentStatus, Number(req.params.id));
 
-  res.json({ ok: result.changes > 0 });
+  res.json({
+    ok: result.changes > 0
+  });
+});
+
+// MANUAL ORDER DELETE
+// An order becomes eligible after 48 hours.
+// It is NEVER deleted automatically.
+
+app.delete('/api/admin/orders/:id', (req, res) => {
+  const id = Number(req.params.id);
+
+  if (!Number.isInteger(id) || id < 1) {
+    return res.status(400).json({
+      ok: false,
+      message: 'Invalid order ID'
+    });
+  }
+
+  const order = db.prepare(`
+    SELECT
+      id,
+      CASE
+        WHEN datetime(created_at) <= datetime('now', '-48 hours')
+        THEN 1
+        ELSE 0
+      END AS can_delete
+    FROM orders
+    WHERE id = ?
+  `).get(id);
+
+  if (!order) {
+    return res.status(404).json({
+      ok: false,
+      message: 'Order not found'
+    });
+  }
+
+  if (!order.can_delete) {
+    return res.status(403).json({
+      ok: false,
+      message: 'Order can only be deleted after 48 hours'
+    });
+  }
+
+  db.prepare(
+    'DELETE FROM orders WHERE id = ?'
+  ).run(id);
+
+  res.json({
+    ok: true,
+    message: 'Order deleted successfully'
+  });
 });
 
 // SETTINGS
 
 app.get('/api/admin/settings', (req, res) => {
-  const rows = db.prepare('SELECT * FROM settings').all();
+  const rows = db.prepare(
+    'SELECT * FROM settings'
+  ).all();
+
   const settings = {};
 
   for (const row of rows) {
@@ -879,17 +1012,21 @@ app.put('/api/admin/settings', (req, res) => {
 
   const save = db.transaction(() => {
     for (const [key, value] of entries) {
-      if (typeof key !== 'string' || key.length > 100) continue;
+      if (typeof key !== 'string' || key.length > 100) {
+        continue;
+      }
 
       db.prepare(`
         INSERT INTO settings (key, value)
         VALUES (?, ?)
-        ON CONFLICT(key) DO UPDATE SET value = excluded.value
+        ON CONFLICT(key)
+        DO UPDATE SET value = excluded.value
       `).run(key, String(value));
     }
   });
 
   save();
+
   res.json({ ok: true });
 });
 
@@ -924,8 +1061,10 @@ app.use((err, req, res, next) => {
     message: 'Something went wrong. Please try again.'
   });
 });
+
 // START SERVER
 
 app.listen(PORT, () => {
   console.log(`Fresh Veges server running on port ${PORT}`);
 });
+  
