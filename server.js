@@ -400,9 +400,66 @@ app.post('/api/orders', (req, res) => {
       });
     }
 
-    const acceptedRequests = [];
+    
+const acceptedRequests = [];
+const usedRequestTokens = new Set();
 
-    for (const requestData of customRequests) {
+for (const requestData of customRequests) {
+  const token = String(requestData.token || '').trim();
+
+  if (!token || token.length > 200) {
+    return res.status(400).json({
+      ok: false,
+      message: 'Invalid custom vegetable request'
+    });
+  }
+
+  const tokenHash = crypto
+    .createHash('sha256')
+    .update(token)
+    .digest('hex');
+
+  // Prevent duplicate requests in the same order
+  if (usedRequestTokens.has(tokenHash)) {
+    return res.status(400).json({
+      ok: false,
+      message: 'Duplicate custom vegetable request'
+    });
+  }
+
+  usedRequestTokens.add(tokenHash);
+
+  // Secure verification using unique customer token
+  const request = db.prepare(`
+    SELECT *
+    FROM vegetable_requests
+    WHERE token_hash = ?
+      AND status = 'Accepted'
+  `).get(tokenHash);
+
+  if (!request ||
+      request.total_price === null ||
+      !Number.isFinite(Number(request.total_price)) ||
+      Number(request.total_price) < 0) {
+
+    return res.status(400).json({
+      ok: false,
+      message: 'Custom vegetable request is not accepted'
+    });
+  }
+
+  subtotal += Number(request.total_price);
+
+  finalItems.push({
+    customRequestId: request.id,
+    name: request.vegetable_name,
+    quantity: request.quantity,
+    total: Number(request.total_price)
+  });
+
+  acceptedRequests.push(request.id);
+}
+    
       const requestId = Number(requestData.requestId);
       const token = String(requestData.token || '');
 
