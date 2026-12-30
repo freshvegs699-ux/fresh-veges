@@ -161,6 +161,11 @@ footer a{
   margin-top:12px;
 }
 
+.warning{
+  color:#dc3545;
+  font-size:13px;
+}
+
 @media(max-width:480px){
   .product{
     align-items:flex-start;
@@ -186,8 +191,6 @@ footer a{
 
 <div class="container">
 
-  <!-- CART ITEMS -->
-
   <div class="card">
     <h3>My Vegetables</h3>
 
@@ -202,8 +205,6 @@ footer a{
     </div>
   </div>
 
-
-  <!-- CUSTOM VEGETABLE REQUEST -->
 
   <div class="card">
 
@@ -244,8 +245,6 @@ footer a{
 
   </div>
 
-
-  <!-- DELIVERY DETAILS -->
 
   <div class="card">
 
@@ -296,8 +295,6 @@ footer a{
   </div>
 
 
-  <!-- BILL -->
-
   <div class="card">
 
     <h3>🧾 Bill Details</h3>
@@ -332,8 +329,6 @@ footer a{
 
   </div>
 
-
-  <!-- MY ORDERS -->
 
   <div class="card">
 
@@ -373,8 +368,6 @@ footer a{
 
 </div>
 
-
-<!-- FOOTER -->
 
 <footer>
 
@@ -497,6 +490,15 @@ function escapeHTML(value){
 }
 
 
+function normalizeStatus(status){
+
+  return String(status || '')
+    .trim()
+    .toLowerCase();
+
+}
+
+
 async function readResponse(response){
 
   try{
@@ -540,9 +542,7 @@ function getSubtotal(){
 
   requests.forEach(request => {
 
-    if(
-      String(request.status).toLowerCase() === 'accepted'
-    ){
+    if(normalizeStatus(request.status) === 'accepted'){
 
       total += Number(request.total_price || 0);
 
@@ -603,7 +603,6 @@ function renderCart(){
           </div>
 
         </div>
-
 
         <div class="qty">
 
@@ -907,18 +906,16 @@ function renderRequests(){
 
     let buttons = '';
 
-    const status = String(
-      request.status || ''
-    ).trim();
+    const status = normalizeStatus(request.status);
 
 
-    if(status === 'Pending'){
+    if(status === 'pending'){
 
       statusText = 'Waiting for admin price';
 
     }
 
-    else if(status === 'Priced'){
+    else if(status === 'priced'){
 
       statusText =
         'Price available: ' +
@@ -945,7 +942,7 @@ function renderRequests(){
 
     }
 
-    else if(status === 'Accepted'){
+    else if(status === 'accepted'){
 
       statusText =
         'Accepted: ' +
@@ -953,13 +950,13 @@ function renderRequests(){
 
     }
 
-    else if(status === 'Rejected'){
+    else if(status === 'rejected'){
 
       statusText = 'Request rejected';
 
     }
 
-    else if(status === 'Ordered'){
+    else if(status === 'ordered'){
 
       statusText = request.order_id
         ? `Added to Order #${Number(request.order_id)}`
@@ -967,14 +964,20 @@ function renderRequests(){
 
     }
 
+    else if(status === 'notfound'){
+
+      statusText = 'Old request not found on server. Please delete it and send a new request.';
+
+    }
+
     else{
 
-      statusText = status || 'Unknown status';
+      statusText = request.status || 'Unknown status';
 
     }
 
 
-    const deleteButton = status !== 'Ordered'
+    const deleteButton = status !== 'ordered'
 
       ? `
 
@@ -1005,7 +1008,7 @@ function renderRequests(){
           ${escapeHTML(request.quantity)}
         </p>
 
-        <p class="status">
+        <p class="${status === 'notfound' ? 'warning' : 'status'}">
           ${escapeHTML(statusText)}
         </p>
 
@@ -1033,11 +1036,11 @@ function renderRequests(){
 // CHECK REQUEST STATUS
 // ========================================
 
-async function checkRequest(index,quiet=false){
-
-  const request = requests[index];
+async function checkRequest(request,quiet=false){
 
   if(!request || !request.token) return;
+
+  if(!requests.includes(request)) return;
 
 
   try{
@@ -1060,6 +1063,27 @@ async function checkRequest(index,quiet=false){
     );
 
 
+    // Old localStorage request no longer exists in database.
+
+    if(response.status === 404){
+
+      if(!requests.includes(request)) return;
+
+      request.status = 'NotFound';
+
+      request.total_price = null;
+
+      request.order_id = null;
+
+      saveRequests();
+
+      renderRequests();
+
+      return;
+
+    }
+
+
     const data = await readResponse(response);
 
 
@@ -1070,8 +1094,6 @@ async function checkRequest(index,quiet=false){
     }
 
 
-    // Request may have been deleted during polling.
-
     if(!requests.includes(request)){
 
       return;
@@ -1081,16 +1103,20 @@ async function checkRequest(index,quiet=false){
 
     const serverRequest = data.request;
 
+    if(!serverRequest) return;
 
-    const previousStatus = request.status;
+
+    const previousStatus = normalizeStatus(request.status);
+
+    const newStatus = normalizeStatus(serverRequest.status);
 
 
     const changed =
 
-      request.status !== serverRequest.status ||
+      previousStatus !== newStatus ||
 
-      Number(request.total_price) !==
-      Number(serverRequest.total_price) ||
+      Number(request.total_price || 0) !==
+      Number(serverRequest.total_price || 0) ||
 
       Number(request.order_id || 0) !==
       Number(serverRequest.order_id || 0);
@@ -1112,8 +1138,8 @@ async function checkRequest(index,quiet=false){
 
       if(
         !quiet &&
-        previousStatus !== 'Priced' &&
-        request.status === 'Priced'
+        previousStatus !== 'priced' &&
+        newStatus === 'priced'
       ){
 
         alert(
@@ -1157,11 +1183,16 @@ async function pollPendingRequests(){
 
   try{
 
-    for(let i=0;i<requests.length;i++){
+    // Snapshot prevents array-index problems during updates.
 
-      const status = String(
-        requests[i].status || ''
-      ).trim().toLowerCase();
+    const pendingList = [...requests];
+
+
+    for(const request of pendingList){
+
+      if(!requests.includes(request)) continue;
+
+      const status = normalizeStatus(request.status);
 
 
       if(
@@ -1170,7 +1201,7 @@ async function pollPendingRequests(){
         status === 'accepted'
       ){
 
-        await checkRequest(i,true);
+        await checkRequest(request,true);
 
       }
 
@@ -1196,7 +1227,7 @@ async function decideRequest(index,decision){
   if(!request) return;
 
 
-  if(request.status !== 'Priced'){
+  if(normalizeStatus(request.status) !== 'priced'){
 
     alert('This request is not waiting for a decision.');
 
@@ -1229,6 +1260,23 @@ async function decideRequest(index,decision){
     );
 
 
+    if(response.status === 404){
+
+      request.status = 'NotFound';
+
+      request.total_price = null;
+
+      saveRequests();
+
+      renderRequests();
+
+      alert('This old request was not found. Please delete it and send a new request.');
+
+      return;
+
+    }
+
+
     const data = await readResponse(response);
 
 
@@ -1241,6 +1289,9 @@ async function decideRequest(index,decision){
     }
 
 
+    if(!requests.includes(request)) return;
+
+
     request.status = data.status || decision;
 
     saveRequests();
@@ -1248,7 +1299,7 @@ async function decideRequest(index,decision){
     renderRequests();
 
 
-    if(decision === 'Accepted'){
+    if(normalizeStatus(decision) === 'accepted'){
 
       alert(
         'Price accepted! Amount bill mein add ho gaya hai.'
@@ -1283,7 +1334,7 @@ async function removeRequest(index){
   if(!request) return;
 
 
-  if(request.status === 'Ordered'){
+  if(normalizeStatus(request.status) === 'ordered'){
 
     alert(
       'This vegetable is already included in an order.'
@@ -1336,6 +1387,30 @@ async function removeRequest(index){
     );
 
 
+    // If database no longer has this request,
+    // remove only its stale browser copy.
+
+    if(response.status === 404){
+
+      const currentIndex = requests.indexOf(request);
+
+      if(currentIndex !== -1){
+
+        requests.splice(currentIndex,1);
+
+      }
+
+      saveRequests();
+
+      renderRequests();
+
+      alert('Old request removed from your cart.');
+
+      return;
+
+    }
+
+
     const data = await readResponse(response);
 
 
@@ -1381,6 +1456,106 @@ async function removeRequest(index){
 
 
 // ========================================
+// VERIFY ACCEPTED REQUESTS BEFORE ORDER
+// ========================================
+
+async function verifyAcceptedRequests(){
+
+  const accepted = requests.filter(
+    r => normalizeStatus(r.status) === 'accepted'
+  );
+
+
+  for(const request of accepted){
+
+    const response = await fetch(
+      '/api/vegetable-requests/check',
+      {
+
+        method:'POST',
+
+        headers:{
+          'Content-Type':'application/json'
+        },
+
+        body:JSON.stringify({
+          token:request.token
+        })
+
+      }
+    );
+
+
+    if(response.status === 404){
+
+      request.status = 'NotFound';
+
+      request.total_price = null;
+
+      request.order_id = null;
+
+      saveRequests();
+
+      renderRequests();
+
+      throw new Error(
+        'Aapki ek purani vegetable request server par nahi mili. Use Delete karke dobara request bhejein. Aapka cart safe hai.'
+      );
+
+    }
+
+
+    const data = await readResponse(response);
+
+
+    if(!response.ok || !data.ok){
+
+      throw new Error(
+        data.message || 'Custom request verification failed.'
+      );
+
+    }
+
+
+    if(!data.request){
+
+      throw new Error(
+        'Custom request details could not be verified.'
+      );
+
+    }
+
+
+    request.status = data.request.status;
+
+    request.total_price = data.request.total_price;
+
+    request.order_id = data.request.order_id || null;
+
+
+    if(normalizeStatus(request.status) !== 'accepted'){
+
+      saveRequests();
+
+      renderRequests();
+
+      throw new Error(
+        'Aapki ek custom vegetable request ab Accepted nahi hai. Please status check karein.'
+      );
+
+    }
+
+  }
+
+
+  saveRequests();
+
+  renderRequests();
+
+}
+
+
+// ========================================
 // PLACE COD ORDER
 // ========================================
 
@@ -1390,7 +1565,7 @@ async function placeOrder(){
 
 
   const acceptedRequests = requests.filter(
-    r => String(r.status || '').toLowerCase() === 'accepted'
+    r => normalizeStatus(r.status) === 'accepted'
   );
 
 
@@ -1423,8 +1598,6 @@ async function placeOrder(){
   );
 
 
-  // VALIDATE DELIVERY DETAILS
-
   if(
     !customerName ||
     !/^[6-9][0-9]{9}$/.test(phone) ||
@@ -1441,45 +1614,6 @@ async function placeOrder(){
 
   }
 
-
-  // BUILD CUSTOM REQUEST LIST
-
-  const customRequests = acceptedRequests.map(r => {
-
-    const data = {
-      token:r.token
-    };
-
-    const requestId = Number(r.requestId);
-
-    if(
-      Number.isInteger(requestId) &&
-      requestId > 0
-    ){
-
-      data.requestId = requestId;
-
-    }
-
-    return data;
-
-  });
-
-
-  if(
-    customRequests.some(r => !r.token)
-  ){
-
-    alert(
-      'A custom vegetable request has invalid details. Please send that request again.'
-    );
-
-    return;
-
-  }
-
-
-  // BUILD NORMAL CART ITEMS
 
   const items = cart.map(item => ({
 
@@ -1514,8 +1648,6 @@ async function placeOrder(){
   }
 
 
-  // DISABLE ORDER BUTTON
-
   const button = document.getElementById(
     'placeOrderButton'
   );
@@ -1524,10 +1656,58 @@ async function placeOrder(){
 
   button.disabled = true;
 
-  button.textContent = 'Placing Order...';
+  button.textContent = 'Checking Requests...';
 
 
   try{
+
+    // Verify accepted custom requests before placing order.
+
+    await verifyAcceptedRequests();
+
+
+    // Build custom request list AFTER verification.
+
+    const verifiedAccepted = requests.filter(
+      r => normalizeStatus(r.status) === 'accepted'
+    );
+
+
+    const customRequests = verifiedAccepted.map(r => {
+
+      const data = {
+        token:r.token
+      };
+
+      const requestId = Number(r.requestId);
+
+      if(
+        Number.isInteger(requestId) &&
+        requestId > 0
+      ){
+
+        data.requestId = requestId;
+
+      }
+
+      return data;
+
+    });
+
+
+    if(
+      customRequests.some(r => !r.token)
+    ){
+
+      throw new Error(
+        'A custom vegetable request has invalid details. Please send that request again.'
+      );
+
+    }
+
+
+    button.textContent = 'Placing Order...';
+
 
     const response = await fetch(
       '/api/orders',
@@ -1566,8 +1746,6 @@ async function placeOrder(){
 
     if(!response.ok || !data.ok){
 
-      // Keep cart and custom requests untouched.
-
       throw new Error(
         data.message || 'Order could not be placed'
       );
@@ -1605,10 +1783,9 @@ async function placeOrder(){
 
 
     // Mark accepted custom requests as ordered.
-    // Do not remove them from customer's request list.
 
     const acceptedTokens = new Set(
-      acceptedRequests.map(r => r.token)
+      verifiedAccepted.map(r => r.token)
     );
 
 
@@ -1630,14 +1807,10 @@ async function placeOrder(){
     saveRequests();
 
 
-    // UPDATE PAGE
-
     renderCart();
 
     renderRequests();
 
-
-    // ORDER CONFIRMATION
 
     document.getElementById(
       'orderResult'
@@ -2056,8 +2229,6 @@ async function initialize(){
 
 initialize();
 
-
-// CHECK CUSTOM REQUEST STATUS EVERY 8 SECONDS
 
 setInterval(
   pollPendingRequests,
